@@ -1,0 +1,488 @@
+# StockBook: Build Plan (Solo Hackathon)
+
+StockBook is an AI stock-keeper on WhatsApp for Nigerian shops. Owners upload the POS and bank statements they already get, log restocks by voice note or receipt photo, and staff send shelf photos and a daily cash count. StockBook reconciles stock movement against the money trail and reports the naira gap ("leakage").
+
+Target: a working end-to-end demo in 7 to 10 focused days.
+
+The demo must show one flow working all the way through:
+statement upload + restock voice note + shelf photo + cash count -> leakage alert with a naira figure -> "Ask StockBook" answers.
+
+---
+
+## 0. Ground rules for this build
+
+- Numbers come from Python and Postgres. The LLM never does arithmetic that ends up in a report.
+- Every AI-extracted row stores `confidence` and `source_ref` (the file or message it came from).
+- Alerts describe gaps by time window and product category. They never name or accuse a person.
+- WhatsApp is the main interface. The web dashboard is read-only for the demo.
+- Telegram is a fallback channel if Meta WhatsApp verification is slow. Build the bot logic channel-agnostic.
+- Keep scope tight. If it isn't in the demo script, it goes in "Post-hackathon".
+
+---
+
+## 1. Tech stack
+
+| Layer | Choice |
+| --- | --- |
+| Chat channel | WhatsApp Cloud API (Meta). Telegram Bot API as fallback |
+| Backend | Python 3.12, FastAPI, Uvicorn, Pydantic v2 |
+| Database / storage / auth | Supabase (Postgres, Storage buckets, Auth for dashboard) |
+| DB access | SQLAlchemy 2.0 (async) + Alembic migrations, or supabase-py if faster |
+| LLM | Anthropic API. `claude-sonnet-5-5` for statement parsing, vision, summaries. `claude-haiku-5-5` for chat, classification, voice-note parsing |
+| Speech to text | OpenAI Whisper API (`whisper-1`), or local `faster-whisper` if credits are tight |
+| PDF / table parsing | pdfplumber, Camelot (lattice/stream), pandas, openpyxl |
+| Price matcher | Bounded subset-sum in pure Python (OR-Tools only if needed) |
+| Jobs | APScheduler inside the API process for the demo |
+| Dashboard | Next.js 15 (App Router), TypeScript, Tailwind, shadcn/ui, Recharts |
+| Deploy | Backend on Render or Railway. Dashboard on Vercel. DB on Supabase |
+| Tunnel for local webhooks | ngrok or cloudflared |
+| Testing | pytest, pytest-asyncio, httpx test client |
+| Lint / format | ruff, black (Python). eslint, prettier (TS) |
+
+---
+
+## 2. Architecture
+
+```
+            +-------------------+        +------------------+
+ Owner /    |  WhatsApp Cloud   |        |   Telegram Bot   |
+ Staff  --->|  API (webhook)    |        |   (fallback)     |
+            +---------+---------+        +--------+---------+
+                      |                           |
+                      v                           v
+              +-----------------------------------------+
+              |  FastAPI  /webhooks/whatsapp, /telegram  |
+              |  channel adapters -> IncomingMessage     |
+              +--------------------+--------------------+
+                                   |
+                                   v
+              +-----------------------------------------+
+              |  Router: classify message type           |
+              |  (document, image, audio, text, number)  |
+              +----+---------+---------+---------+------+
+                   |         |         |         |
+                   v         v         v         v
+            Statement   Restock    Shelf      Agent (Ask
+            parser      logger     counter    StockBook)
+            (pdf/csv/   (whisper   (vision)   tool-use loop
+             xlsx/img)   + LLM)                    |
+                   |         |         |           |
+                   v         v         v           v
+              +-----------------------------------------+
+              |  Ledger service (Postgres, event-based)  |
+              |  money_events  stock_events  cash_counts |
+              +--------------------+--------------------+
+                                   |
+                                   v
+              +-----------------------------------------+
+              |  Reconciliation engine (pure Python)     |
+              |  -> reconciliations table                |
+              +--------------------+--------------------+
+                                   |
+                    +--------------+--------------+
+                    v                             v
+          WhatsApp alert / report         Next.js dashboard
+          (LLM writes the wording,        (ledger timeline,
+           numbers from engine)            leakage breakdown)
+```
+
+### Reconciliation logic (the core)
+
+For each period P between two shelf counts (count at t0, count at t1):
+
+```
+for each item i:
+    opening_i   = count at t0
+    restocked_i = sum(restock quantities in (t0, t1])
+    closing_i   = count at t1
+    units_sold_i = opening_i + restocked_i - closing_i
+    expected_value_i = units_sold_i * selling_price_i
+
+expected_sales = sum(expected_value_i)
+recorded_money = sum(money_events where class = 'sale' and ts in P)
+               + sum(cash_counts where date in P)
+leakage = expected_sales - recorded_money
+```
+
+- Confidence band: widen the range using item-level count confidence, e.g. `band = sum(expected_value_i * (1 - confidence_i))`.
+- Breakdowns: leakage by day (spread expected sales by day using statement sales shape), and by item category.
+- Negative leakage (more money than goods) usually means a missed restock or wrong count. Flag it as a data problem, not good news.
+
+---
+
+## 3. Repo layout
+
+```
+stockbook/
+  CLAUDE.md
+  TODO.md
+  .env.example
+  backend/
+    pyproject.toml
+    app/
+      main.py                 # FastAPI app, routers, scheduler start
+      config.py               # pydantic-settings
+      db.py                   # engine, session
+      models.py               # SQLAlchemy models
+      schemas.py              # Pydantic schemas (incl. LLM JSON schemas)
+      channels/
+        base.py               # IncomingMessage, OutgoingMessage, Channel protocol
+        whatsapp.py           # webhook verify, parse, media download, send
+        telegram.py
+      router.py               # message type -> handler
+      handlers/
+        statements.py
+        restocks.py
+        shelf.py
+        cash.py
+        chat.py
+      parsing/
+        statement_rules.py    # per-provider layout parsers
+        statement_llm.py      # LLM fallback with strict schema
+        totals_check.py
+      llm/
+        client.py             # Anthropic wrapper, retries, model choice
+        prompts.py
+        tools.py              # agent tool definitions -> ledger functions
+      speech.py               # whisper wrapper
+      ledger.py               # write/read events
+      reconcile.py            # pure functions, fully unit tested
+      price_match.py
+      reports.py              # builds alert payloads from reconcile output
+      scheduler.py
+      seed.py                 # demo shop + demo week
+    tests/
+      fixtures/               # sample statements, photos, voice notes
+      test_reconcile.py
+      test_statement_parsing.py
+      test_price_match.py
+      test_router.py
+    alembic/
+  dashboard/
+    (Next.js app)
+  demo/
+    script.md
+    assets/                   # statement PDFs, shelf photos, voice notes for the live demo
+```
+
+---
+
+## 4. Data model
+
+```sql
+create table shops (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  owner_phone text not null unique,
+  channels text[] default '{}',           -- e.g. {moniepoint, opay, gtbank}
+  created_at timestamptz default now()
+);
+
+create table staff (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid references shops(id) on delete cascade,
+  phone text not null,
+  name text,
+  role text default 'staff'               -- owner | staff
+);
+
+create table items (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid references shops(id) on delete cascade,
+  name text not null,
+  category text,
+  unit text default 'unit',               -- unit | carton | crate | bag
+  units_per_pack int default 1,
+  selling_price numeric(12,2),
+  cost_price numeric(12,2),
+  aliases text[] default '{}'
+);
+
+create table stock_events (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid references shops(id) on delete cascade,
+  item_id uuid references items(id),
+  type text not null,                     -- opening | restock | count | adjustment
+  quantity numeric(12,2) not null,        -- always in base units
+  source text not null,                   -- voice | photo | receipt | manual
+  confidence real default 1.0,
+  source_ref text,                        -- storage path or message id
+  confirmed boolean default false,
+  ts timestamptz not null default now()
+);
+
+create table money_events (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid references shops(id) on delete cascade,
+  amount numeric(14,2) not null,
+  direction text not null,                -- credit | debit
+  channel text,                           -- moniepoint | opay | palmpay | bank
+  counterparty text,
+  narration text,
+  class text,                             -- sale | personal | supplier | loan | refund | expense | withdrawal | unknown
+  confidence real default 1.0,
+  source_ref text,
+  ts timestamptz not null,
+  unique (shop_id, channel, ts, amount, narration)   -- dedupe repeated uploads
+);
+
+create table cash_counts (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid references shops(id) on delete cascade,
+  date date not null,
+  amount numeric(14,2) not null,
+  reported_by uuid references staff(id),
+  unique (shop_id, date)
+);
+
+create table reconciliations (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid references shops(id) on delete cascade,
+  period_start timestamptz not null,
+  period_end timestamptz not null,
+  expected_sales numeric(14,2),
+  recorded_money numeric(14,2),
+  leakage numeric(14,2),
+  band numeric(14,2),
+  by_category jsonb,
+  by_day jsonb,
+  created_at timestamptz default now()
+);
+
+create table messages (                   -- audit log of every inbound/outbound message
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid references shops(id),
+  direction text,                         -- in | out
+  channel text,                           -- whatsapp | telegram
+  sender text,
+  kind text,                              -- text | audio | image | document
+  body text,
+  media_ref text,
+  created_at timestamptz default now()
+);
+```
+
+---
+
+## 5. Environment variables (`.env.example`)
+
+```
+# Core
+APP_ENV=dev
+DATABASE_URL=postgresql+asyncpg://...
+SUPABASE_URL=
+SUPABASE_SERVICE_KEY=
+SUPABASE_BUCKET=stockbook-media
+
+# LLM
+ANTHROPIC_API_KEY=
+MODEL_SMART=claude-sonnet-5-5
+MODEL_FAST=claude-haiku-5-5
+
+# Speech
+OPENAI_API_KEY=
+WHISPER_MODE=api            # api | local
+
+# WhatsApp Cloud API
+WA_PHONE_NUMBER_ID=
+WA_ACCESS_TOKEN=
+WA_VERIFY_TOKEN=
+WA_APP_SECRET=              # for X-Hub-Signature-256 verification
+
+# Telegram fallback
+TELEGRAM_BOT_TOKEN=
+CHANNEL=whatsapp            # whatsapp | telegram
+
+# Demo
+DEMO_SHOP_PHONE=
+```
+
+---
+
+## 6. Phases and tasks
+
+### Phase 0: Setup (half a day)
+
+- [ ] Start Meta Business verification and create the WhatsApp Cloud API app on day one (approval can be slow)
+- [ ] Add your own number as a test recipient on the Meta test number
+- [ ] Create Telegram bot with BotFather as fallback
+- [ ] Create Supabase project, storage bucket `stockbook-media`
+- [ ] Get Anthropic and OpenAI API keys, set spend limits
+- [x] Init repo with the layout above, `CLAUDE.md`, `TODO.md`, `.env.example` (`dashboard/` and `demo/` come in Phase 4)
+- [x] Backend: `pyproject.toml` with fastapi, uvicorn, pydantic-settings, sqlalchemy, asyncpg, alembic, anthropic, openai, pdfplumber, pandas, openpyxl, httpx, apscheduler, rapidfuzz, pytest, pytest-asyncio, ruff (camelot-py dropped, see next line)
+- [x] Install system deps for Camelot (ghostscript) or skip Camelot and use pdfplumber only: **skipped Camelot, pdfplumber only**
+- [ ] Set up ngrok/cloudflared for local webhook testing
+
+**Done when:** `uvicorn app.main:app` runs, `/health` returns ok, env loads.
+
+### Phase 1: Foundations (1 to 1.5 days)
+
+- [ ] `config.py` with pydantic-settings
+- [ ] SQLAlchemy models + first Alembic migration matching section 4
+- [ ] `channels/base.py`: `IncomingMessage(channel, sender, kind, text, media_bytes, media_mime, message_id)` and `send_text(to, text)`
+- [ ] WhatsApp webhook: GET verification with `WA_VERIFY_TOKEN`, POST handler, signature check with `WA_APP_SECRET`
+- [ ] WhatsApp media download (get media URL by id, then fetch bytes with token)
+- [ ] WhatsApp send text message (and a utility template for alerts outside the 24h window)
+- [ ] Telegram adapter with the same interface (polling is fine for the demo)
+- [ ] Message audit log into `messages`
+- [ ] Upload all inbound media to Supabase Storage, store path as `source_ref`
+- [ ] Shop lookup by sender phone (owner or staff). Unknown number -> onboarding reply
+- [ ] `router.py` echo mode: reply with detected kind ("Got a PDF", "Got a voice note")
+- [ ] `seed.py`: one demo shop "Mama Ngozi Provisions, Minna", 12 items with prices and aliases, 1 owner + 1 staff
+
+**Done when:** sending any message type to the bot gets a correct echo and appears in `messages`.
+
+### Phase 2: Inputs (2.5 to 3 days)
+
+**Statements**
+- [ ] Collect real sample exports: Moniepoint, OPay, one bank (GTBank or Access). Redact names. Put in `tests/fixtures/`
+- [ ] `statement_rules.py`: one parser per known layout -> list of `MoneyEvent` dicts
+- [ ] `statement_llm.py`: fallback for unknown layouts and screenshots. Send PDF text or image to `MODEL_SMART` with a strict JSON schema (date, time, amount, direction, counterparty, narration, channel)
+- [ ] `totals_check.py`: compare parsed credits/debits to statement totals (or opening/closing balance). If mismatch > 0.5%, reply asking for a clearer file
+- [ ] Transaction classifier (`MODEL_FAST`): label each event sale | personal | supplier | loan | refund | expense | withdrawal | unknown with confidence
+- [ ] Rule shortcuts before LLM: POS card payments -> sale; transfers to known supplier names -> supplier
+- [ ] Dedupe on insert (unique constraint)
+- [ ] Reply summary: "Got your OPay statement: 214 transactions, ₦1,204,500 in, ₦640,000 out. 6 need your check." + quick-reply list of uncertain ones
+
+**Restocks**
+- [ ] `speech.py`: transcribe voice note (Whisper). Pass a prompt with item names and aliases to improve accuracy
+- [ ] Restock parser (`MODEL_FAST`): text -> `[{item_name, quantity, unit, cost?}]`, match to `items` via aliases + fuzzy match (rapidfuzz)
+- [ ] Unit conversion: cartons/crates -> base units via `units_per_pack`
+- [ ] Receipt photo -> `MODEL_SMART` vision -> same structure
+- [ ] Confirmation message: "I logged: 20 carton Indomie (800 packs), 10 crate Coke (240 bottles). Reply 1 to confirm, 2 to fix." Only confirmed rows count in reconciliation
+- [ ] Unknown item -> ask "New item? What's the selling price?"
+
+**Shelf counts**
+- [ ] Shelf photo -> `MODEL_SMART` vision with the shop's item list -> `[{item_name, count, confidence}]`
+- [ ] Reply with counts and let staff correct by text ("Coke 18")
+- [ ] First count for a shop = `opening`, later counts = `count`
+
+**Cash**
+- [ ] Parse a bare number or "cash 45000" / "45k" from staff -> `cash_counts` for today
+- [ ] Evening reminder to staff at 8pm if no cash count yet (scheduler)
+
+**Done when:** each input type lands correctly in the ledger from a real WhatsApp message, with tests on fixtures.
+
+### Phase 3: The core (1.5 to 2 days)
+
+- [ ] `reconcile.py` as pure functions: input = events + counts + cash for a period, output = dataclass with expected_sales, recorded_money, leakage, band, by_category, by_day, per-item rows
+- [ ] Unit tests with hand-computed cases: zero leakage, known gap, missing restock (negative leakage), missing cash day
+- [ ] Trigger reconciliation after each new shelf count (period = previous count to this count)
+- [ ] `reports.py`: build structured alert payload from reconcile output
+- [ ] Alert wording by `MODEL_FAST` from the payload only. Prompt forbids changing numbers and naming people. Validate output contains the exact leakage figure string, otherwise fall back to a template
+- [ ] Weekly report: leakage, low-stock items (stock below threshold), top 3 sellers
+- [ ] Agent "Ask StockBook": tool-use loop with `MODEL_FAST` and these tools, each calling `ledger.py`:
+  - [ ] `stock_status()` -> current estimated stock per item
+  - [ ] `low_stock(threshold_days=3)` -> items likely to run out
+  - [ ] `top_sellers(period)` -> by units and by value
+  - [ ] `leakage(period)` -> latest reconciliation
+  - [ ] `sales_total(period)` -> money in by channel
+- [ ] Support Pidgin and English questions ("Wetin dey finish?", "How much I make last week?")
+- [ ] Price matcher (`price_match.py`): bounded subset-sum, max 4 items per payment, used only as a hint in the dashboard. Skip if behind schedule
+
+**Done when:** the demo week (seeded) produces one clear alert with the planted gap, and the agent answers the 3 demo questions correctly.
+
+### Phase 4: Show it (1.5 to 2 days)
+
+**Dashboard (Next.js, read-only)**
+- [ ] Supabase Auth magic link for the owner (or a hard-coded demo login)
+- [ ] Page 1: headline card with this week's leakage and confidence band
+- [ ] Leakage by day bar chart, leakage by category bar chart
+- [ ] Ledger timeline: restocks, counts, cash, statement uploads
+- [ ] Stock table: item, estimated stock, days left, last count
+- [ ] Mobile-friendly layout (judges may open it on a phone)
+
+**Demo**
+- [ ] Build the demo week in `seed.py` so everything reconciles exactly except one planted gap: 2 crates of drinks missing on Wednesday with no matching payment
+- [ ] Prepare real assets in `demo/assets/`: one statement PDF, one shelf photo before and after, one restock voice note in Pidgin
+- [ ] Write `demo/script.md` (see section 8)
+- [ ] Record a 3-minute backup video of the full flow
+- [ ] Pitch deck: problem, research numbers, solution, live demo, why now, business model, ask
+
+**Deploy**
+- [ ] Backend to Render/Railway, set env vars, point WhatsApp webhook to production URL
+- [ ] Dashboard to Vercel
+- [ ] Smoke test the full flow on production from a real phone
+
+**Done when:** the full demo runs on deployed services from your phone, twice in a row, without touching code.
+
+### Buffer (1 day)
+
+- [ ] Fix whatever broke in the smoke test
+- [ ] Rehearse the demo 3 times with a timer
+
+---
+
+## 7. Testing checklist
+
+- [ ] `pytest` green: reconcile, parsing fixtures, price match, router
+- [ ] Parsed totals match statement totals for every fixture
+- [ ] Re-uploading the same statement creates no duplicates
+- [ ] Voice note with an unknown item asks for clarification instead of guessing
+- [ ] Alert text always contains the engine's exact leakage figure
+- [ ] No alert text contains a staff name
+- [ ] Webhook rejects bad signatures
+- [ ] Bot replies within 10 seconds for text, 30 seconds for statements (send "Working on it..." first for slow jobs)
+
+---
+
+## 8. Demo script (about 3 minutes)
+
+1. Problem (30 s): shop owner in Minna takes Moniepoint, OPay transfers and cash. The statement shows money in but not what sold or what walked out.
+2. Setup (30 s): send shelf photo -> opening counts. Send Pidgin voice note "I buy 20 carton Indomie, 10 crate Coke" -> restock confirmed.
+3. A week passes (30 s): forward statement PDF and the cash counts, send new shelf photo.
+4. Reveal (45 s): bot sends "₦84,000 of goods left the shop this week without matching payment. Most of the gap is drinks, mostly on Wednesday." Open dashboard.
+5. Ask StockBook (30 s): "Wetin dey finish?" -> low-stock list with reorder suggestion.
+6. Why it wins (15 s): works with any POS, no checkout change, clean data becomes a route to credit.
+
+---
+
+## 9. Claude Code kickoff prompts (use one per phase)
+
+Paste these into Claude Code in the repo root. Each assumes `CLAUDE.md` and `TODO.md` exist.
+
+**Phase 0 + 1**
+```
+Read CLAUDE.md and TODO.md. Implement Phase 0 (repo scaffolding only) and Phase 1 in backend/.
+Use the repo layout and data model in TODO.md exactly. Build the channel adapter interface first,
+then the WhatsApp webhook (verify, signature check, parse, media download, send text), then Telegram
+with the same interface. Add the seed script. Write tests for the router and webhook verification.
+Tick the boxes in TODO.md as you finish each task. Stop and show me how to run it locally with ngrok.
+```
+
+**Phase 2**
+```
+Read CLAUDE.md and TODO.md. Implement Phase 2. Start with statement parsing using the fixtures in
+backend/tests/fixtures (ask me for them if missing). Rules first, LLM fallback second, then the totals
+check. Then restocks (whisper + parser + confirmation flow), shelf counts, and cash counts.
+Every AI-extracted row must store confidence and source_ref. Write tests against the fixtures.
+Tick boxes in TODO.md as you go.
+```
+
+**Phase 3**
+```
+Read CLAUDE.md and TODO.md. Implement Phase 3. Write reconcile.py as pure, fully tested functions
+first, with hand-computed test cases. Then reports.py, alert wording with the number-validation
+fallback, the weekly report job, and the Ask StockBook agent tool loop with the tools listed.
+The LLM must never compute numbers that appear in replies. Tick boxes in TODO.md as you go.
+```
+
+**Phase 4**
+```
+Read CLAUDE.md and TODO.md. Implement Phase 4: the Next.js dashboard in dashboard/ (read-only,
+reads from Supabase), the demo week seed with exactly one planted gap, demo/script.md, and deploy
+configs for Render and Vercel. Then walk me through deploying and pointing the WhatsApp webhook
+at production.
+```
+
+---
+
+## 10. Post-hackathon (do not build now)
+
+- Mono Connect bank linking for automatic transaction sync
+- More statement parsers (Palmpay, Kuda, Access, Zenith, First Bank)
+- Multi-shop plans and combined view
+- Lender data feed with explicit owner consent
+- Supplier digital invoices into the restock log
+- Data deletion on request, name redaction, privacy policy
+- Pilot with 5 to 10 shops in Minna and measure average leakage as a share of sales

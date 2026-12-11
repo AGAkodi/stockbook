@@ -1,0 +1,32 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Real statements and private media: never commit.
+# Only redacted fixtures may be committed, and only under tests/fixtures/redacted/.
+backend/tests/fixtures/private/
+demo/assets/private/
+*.statement.pdf
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+.vercel/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
