@@ -16,6 +16,7 @@ htmlcov/
 # Real statements and private media: never commit.
 # Only redacted fixtures may be committed, and only under tests/fixtures/redacted/.
 backend/tests/fixtures/private/
+backend/.media/
 demo/assets/private/
 *.statement.pdf
 

@@ -19,6 +19,7 @@ dependencies = [
   "pandas>=2.2",
   "openpyxl>=3.1",
   "rapidfuzz>=3.10",
+  "boto3>=1.35",  # Cloudflare R2 (S3 API); replaces Supabase Storage
 ]
 
 [project.optional-dependencies]
@@ -46,3 +47,9 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "ASYNC", "RUF"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]
+
+[tool.ruff.lint.isort]
+known-third-party = ["alembic"]

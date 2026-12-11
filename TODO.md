@@ -26,18 +26,20 @@ statement upload + restock voice note + shelf photo + cash count -> leakage aler
 | --- | --- |
 | Chat channel | WhatsApp Cloud API (Meta). Telegram Bot API as fallback |
 | Backend | Python 3.12, FastAPI, Uvicorn, Pydantic v2 |
-| Database / storage / auth | Supabase (Postgres, Storage buckets, Auth for dashboard) |
-| DB access | SQLAlchemy 2.0 (async) + Alembic migrations, or supabase-py if faster |
+| Database | Neon Postgres, free plan, created via the Vercel Marketplace (was Supabase) |
+| File storage | Cloudflare R2 bucket `stockbook-media`, S3 API via boto3 (was Supabase Storage) |
+| Dashboard auth | Hard-coded demo login (was Supabase Auth) |
+| DB access | SQLAlchemy 2.0 (async) + Alembic migrations |
 | LLM | Anthropic API. `claude-sonnet-5-5` for statement parsing, vision, summaries. `claude-haiku-5-5` for chat, classification, voice-note parsing |
 | Speech to text | OpenAI Whisper API (`whisper-1`), or local `faster-whisper` if credits are tight |
-| PDF / table parsing | pdfplumber, Camelot (lattice/stream), pandas, openpyxl |
+| PDF / table parsing | pdfplumber, pandas, openpyxl (Camelot dropped) |
 | Price matcher | Bounded subset-sum in pure Python (OR-Tools only if needed) |
 | Jobs | APScheduler inside the API process for the demo |
 | Dashboard | Next.js 15 (App Router), TypeScript, Tailwind, shadcn/ui, Recharts |
-| Deploy | Backend on Render or Railway. Dashboard on Vercel. DB on Supabase |
+| Deploy | Backend on Render or Railway. Dashboard on Vercel. DB on Neon. Media on R2 |
 | Tunnel for local webhooks | ngrok or cloudflared |
 | Testing | pytest, pytest-asyncio, httpx test client |
-| Lint / format | ruff, black (Python). eslint, prettier (TS) |
+| Lint / format | ruff check + ruff format (Python). eslint, prettier (TS) |
 
 ---
 
@@ -169,6 +171,8 @@ stockbook/
 
 ## 4. Data model
 
+Lines marked `-- added` were added on 2026-12-11 during Phase 1 review (migration `0001_initial` includes them).
+
 ```sql
 create table shops (
   id uuid primary key default gen_random_uuid(),
@@ -183,7 +187,9 @@ create table staff (
   shop_id uuid references shops(id) on delete cascade,
   phone text not null,
   name text,
-  role text default 'staff'               -- owner | staff
+  role text default 'staff',              -- owner | staff
+  telegram_user_id bigint unique,         -- added: Telegram gives no phone, linked via shared contact
+  unique (shop_id, phone)                 -- added
 );
 
 create table items (
@@ -208,6 +214,7 @@ create table stock_events (
   confidence real default 1.0,
   source_ref text,                        -- storage path or message id
   confirmed boolean default false,
+  unit_cost numeric(12,2),                -- added: cost per base unit if the restock gives one
   ts timestamptz not null default now()
 );
 
@@ -222,8 +229,9 @@ create table money_events (
   class text,                             -- sale | personal | supplier | loan | refund | expense | withdrawal | unknown
   confidence real default 1.0,
   source_ref text,
+  confirmed boolean default false,        -- added: owner checked an uncertain classification
   ts timestamptz not null,
-  unique (shop_id, channel, ts, amount, narration)   -- dedupe repeated uploads
+  unique nulls not distinct (shop_id, channel, ts, amount, narration)   -- dedupe repeated uploads (added: nulls not distinct)
 );
 
 create table cash_counts (
@@ -232,6 +240,7 @@ create table cash_counts (
   date date not null,
   amount numeric(14,2) not null,
   reported_by uuid references staff(id),
+  source_ref text,                        -- added: message id of the cash message
   unique (shop_id, date)
 );
 
@@ -246,6 +255,7 @@ create table reconciliations (
   band numeric(14,2),
   by_category jsonb,
   by_day jsonb,
+  by_item jsonb,                          -- added: per-item rows from reconcile output
   created_at timestamptz default now()
 );
 
@@ -258,6 +268,7 @@ create table messages (                   -- audit log of every inbound/outbound
   kind text,                              -- text | audio | image | document
   body text,
   media_ref text,
+  external_id text unique,                -- added: provider message id, makes webhook retries idempotent
   created_at timestamptz default now()
 );
 ```
@@ -270,9 +281,14 @@ create table messages (                   -- audit log of every inbound/outbound
 # Core
 APP_ENV=dev
 DATABASE_URL=postgresql+asyncpg://...
-SUPABASE_URL=
-SUPABASE_SERVICE_KEY=
-SUPABASE_BUCKET=stockbook-media
+DATABASE_URL_DIRECT=        # Neon direct (non-pooler) URL, used by Alembic
+TIMEZONE=Africa/Lagos
+
+# Cloudflare R2
+R2_ACCOUNT_ID=
+R2_ACCESS_KEY_ID=
+R2_SECRET_ACCESS_KEY=
+R2_BUCKET=stockbook-media
 
 # LLM
 ANTHROPIC_API_KEY=
@@ -288,6 +304,8 @@ WA_PHONE_NUMBER_ID=
 WA_ACCESS_TOKEN=
 WA_VERIFY_TOKEN=
 WA_APP_SECRET=              # for X-Hub-Signature-256 verification
+WA_GRAPH_VERSION=v23.0
+WA_ALERT_TEMPLATE=          # approved utility template for alerts outside 24h
 
 # Telegram fallback
 TELEGRAM_BOT_TOKEN=
@@ -295,6 +313,7 @@ CHANNEL=whatsapp            # whatsapp | telegram
 
 # Demo
 DEMO_SHOP_PHONE=
+DEMO_STAFF_PHONE=
 ```
 
 ---
@@ -306,7 +325,7 @@ DEMO_SHOP_PHONE=
 - [ ] Start Meta Business verification and create the WhatsApp Cloud API app on day one (approval can be slow)
 - [ ] Add your own number as a test recipient on the Meta test number
 - [ ] Create Telegram bot with BotFather as fallback
-- [ ] Create Supabase project, storage bucket `stockbook-media`
+- [ ] Create Neon Postgres (Vercel → Storage → Neon, free plan) and Cloudflare R2 bucket `stockbook-media` + API token
 - [ ] Get Anthropic and OpenAI API keys, set spend limits
 - [x] Init repo with the layout above, `CLAUDE.md`, `TODO.md`, `.env.example` (`dashboard/` and `demo/` come in Phase 4)
 - [x] Backend: `pyproject.toml` with fastapi, uvicorn, pydantic-settings, sqlalchemy, asyncpg, alembic, anthropic, openai, pdfplumber, pandas, openpyxl, httpx, apscheduler, rapidfuzz, pytest, pytest-asyncio, ruff (camelot-py dropped, see next line)
@@ -317,18 +336,18 @@ DEMO_SHOP_PHONE=
 
 ### Phase 1: Foundations (1 to 1.5 days)
 
-- [ ] `config.py` with pydantic-settings
-- [ ] SQLAlchemy models + first Alembic migration matching section 4
-- [ ] `channels/base.py`: `IncomingMessage(channel, sender, kind, text, media_bytes, media_mime, message_id)` and `send_text(to, text)`
-- [ ] WhatsApp webhook: GET verification with `WA_VERIFY_TOKEN`, POST handler, signature check with `WA_APP_SECRET`
-- [ ] WhatsApp media download (get media URL by id, then fetch bytes with token)
-- [ ] WhatsApp send text message (and a utility template for alerts outside the 24h window)
-- [ ] Telegram adapter with the same interface (polling is fine for the demo)
-- [ ] Message audit log into `messages`
-- [ ] Upload all inbound media to Supabase Storage, store path as `source_ref`
-- [ ] Shop lookup by sender phone (owner or staff). Unknown number -> onboarding reply
-- [ ] `router.py` echo mode: reply with detected kind ("Got a PDF", "Got a voice note")
-- [ ] `seed.py`: one demo shop "Mama Ngozi Provisions, Minna", 12 items with prices and aliases, 1 owner + 1 staff
+- [x] `config.py` with pydantic-settings
+- [x] SQLAlchemy models + first Alembic migration matching section 4
+- [x] `channels/base.py`: `IncomingMessage(channel, sender, kind, text, media_bytes, media_mime, message_id)` and `send_text(to, text)`
+- [x] WhatsApp webhook: GET verification with `WA_VERIFY_TOKEN`, POST handler, signature check with `WA_APP_SECRET`
+- [x] WhatsApp media download (get media URL by id, then fetch bytes with token)
+- [x] WhatsApp send text message (and a utility template for alerts outside the 24h window)
+- [x] Telegram adapter with the same interface (polling is fine for the demo)
+- [x] Message audit log into `messages`
+- [ ] Upload all inbound media to R2, store `r2://bucket/key` as `source_ref` (code done, tested with a fake store and the local fallback; **untested against a real R2 bucket until keys are in**)
+- [x] Shop lookup by sender phone (owner or staff). Unknown number -> onboarding reply
+- [x] `router.py` echo mode: reply with detected kind ("Got a PDF", "Got a voice note")
+- [ ] `seed.py`: one demo shop "Mama Ngozi Provisions, Minna", 12 items with prices and aliases, 1 owner + 1 staff (code done and tested; **prices are DRAFT until the owner confirms**)
 
 **Done when:** sending any message type to the bot gets a correct echo and appears in `messages`.
 
@@ -385,7 +404,7 @@ DEMO_SHOP_PHONE=
 ### Phase 4: Show it (1.5 to 2 days)
 
 **Dashboard (Next.js, read-only)**
-- [ ] Supabase Auth magic link for the owner (or a hard-coded demo login)
+- [ ] Hard-coded demo login for the owner
 - [ ] Page 1: headline card with this week's leakage and confidence band
 - [ ] Leakage by day bar chart, leakage by category bar chart
 - [ ] Ledger timeline: restocks, counts, cash, statement uploads
@@ -470,7 +489,7 @@ The LLM must never compute numbers that appear in replies. Tick boxes in TODO.md
 **Phase 4**
 ```
 Read CLAUDE.md and TODO.md. Implement Phase 4: the Next.js dashboard in dashboard/ (read-only,
-reads from Supabase), the demo week seed with exactly one planted gap, demo/script.md, and deploy
+reads from Neon), the demo week seed with exactly one planted gap, demo/script.md, and deploy
 configs for Render and Vercel. Then walk me through deploying and pointing the WhatsApp webhook
 at production.
 ```

@@ -9,8 +9,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # Keys the app cannot run in production without (CLAUDE.md "Environment").
 REQUIRED_IN_PROD: tuple[str, ...] = (
     "database_url",
-    "supabase_url",
-    "supabase_service_key",
+    "r2_account_id",
+    "r2_access_key_id",
+    "r2_secret_access_key",
     "anthropic_api_key",
     "wa_phone_number_id",
     "wa_access_token",
@@ -19,16 +20,24 @@ REQUIRED_IN_PROD: tuple[str, ...] = (
 )
 
 
+def _secret(value: SecretStr | None) -> str:
+    return value.get_secret_value() if value else ""
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     # Core
     app_env: Literal["dev", "test", "prod"] = "dev"
     timezone: str = "Africa/Lagos"
-    database_url: str = ""
-    supabase_url: str = ""
-    supabase_service_key: SecretStr | None = None
-    supabase_bucket: str = "stockbook-media"
+    database_url: SecretStr | None = None
+    database_url_direct: SecretStr | None = None
+
+    # Cloudflare R2
+    r2_account_id: str = ""
+    r2_access_key_id: SecretStr | None = None
+    r2_secret_access_key: SecretStr | None = None
+    r2_bucket: str = "stockbook-media"
 
     # LLM
     anthropic_api_key: SecretStr | None = None
@@ -53,14 +62,23 @@ class Settings(BaseSettings):
 
     # Demo
     demo_shop_phone: str = ""
+    demo_staff_phone: str = ""
+
+    @property
+    def r2_configured(self) -> bool:
+        return bool(
+            self.r2_account_id
+            and _secret(self.r2_access_key_id)
+            and _secret(self.r2_secret_access_key)
+        )
 
     def missing_required(self) -> list[str]:
         """Names of production-required settings that are empty."""
         missing = []
         for name in REQUIRED_IN_PROD:
             value = getattr(self, name)
-            if isinstance(value, SecretStr):
-                value = value.get_secret_value()
+            if isinstance(value, SecretStr) or value is None:
+                value = _secret(value)
             if not value:
                 missing.append(name.upper())
         return missing

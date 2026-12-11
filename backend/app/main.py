@@ -1,13 +1,18 @@
-"""FastAPI app entry point. Routers and the scheduler are added in later phases."""
+"""FastAPI app entry point."""
 
+import asyncio
+import contextlib
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.channels import whatsapp
 from app.config import get_settings
+from app.db import dispose_engine
 
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("stockbook")
 
 
@@ -17,10 +22,24 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if missing := settings.missing_required():
         # Names only, never values.
         logger.warning("Running without: %s", ", ".join(missing))
+
+    poller: asyncio.Task[None] | None = None
+    if settings.channel == "telegram" and settings.telegram_bot_token:
+        from app.channels.telegram import TelegramChannel
+        from app.inbound import handle_incoming
+
+        poller = asyncio.create_task(TelegramChannel(settings).poll_forever(handle_incoming))
+        logger.info("Telegram polling started")
     yield
+    if poller:
+        poller.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await poller
+    await dispose_engine()
 
 
 app = FastAPI(title="StockBook", version="0.1.0", lifespan=lifespan)
+app.include_router(whatsapp.router)
 
 
 @app.get("/health")

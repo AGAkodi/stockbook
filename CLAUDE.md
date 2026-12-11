@@ -22,18 +22,20 @@ This is a solo hackathon build. The goal is a working end-to-end demo, not a pro
 ## Tech stack
 
 - Backend: Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.0 async, Alembic, APScheduler
-- Database and storage: Supabase (Postgres + Storage bucket `stockbook-media`)
+- Database: Neon Postgres (free plan, created through the Vercel Marketplace). Pooled URL for the app, direct URL for Alembic
+- File storage: Cloudflare R2 bucket `stockbook-media` (S3 API via boto3). In dev without R2 keys, media falls back to `backend/.media/`
 - LLM: Anthropic API. `MODEL_SMART` (`claude-sonnet-5-5`) for statement parsing, vision and summaries. `MODEL_FAST` (`claude-haiku-5-5`) for chat, classification and voice-note parsing
 - Speech to text: OpenAI Whisper API, or local faster-whisper when `WHISPER_MODE=local`
-- Parsing: pdfplumber, Camelot, pandas, openpyxl, rapidfuzz for item matching
+- Parsing: pdfplumber, pandas, openpyxl, rapidfuzz for item matching
 - Channels: WhatsApp Cloud API (primary), Telegram Bot API (fallback)
-- Dashboard: Next.js 15 App Router, TypeScript, Tailwind, shadcn/ui, Recharts, read-only from Supabase
+- Dashboard: Next.js 15 App Router, TypeScript, Tailwind, shadcn/ui, Recharts, read-only from Neon (hard-coded demo login)
 - Tests: pytest, pytest-asyncio, httpx
 
 ## Repository layout
 
 ```
 backend/app/
+  (also: inbound.py message pipeline, identity.py phone/sender lookup, storage.py R2 uploads)
   main.py          FastAPI app, routers, scheduler startup
   config.py        settings from env (pydantic-settings)
   db.py, models.py, schemas.py
@@ -88,7 +90,7 @@ uvicorn app.main:app --reload --port 8000
 
 ## Environment
 
-Copy `.env.example` to `.env`. Required keys: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `WA_PHONE_NUMBER_ID`, `WA_ACCESS_TOKEN`, `WA_VERIFY_TOKEN`, `WA_APP_SECRET`, `TELEGRAM_BOT_TOKEN`, `CHANNEL`. Never commit `.env` or real statements. Never log full statement contents or access tokens.
+Copy `.env.example` to `.env`. Required keys: `DATABASE_URL`, `DATABASE_URL_DIRECT`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `WA_PHONE_NUMBER_ID`, `WA_ACCESS_TOKEN`, `WA_VERIFY_TOKEN`, `WA_APP_SECRET`, `TELEGRAM_BOT_TOKEN`, `CHANNEL`. Never commit `.env` or real statements. Never log full statement contents or access tokens.
 
 ## Domain rules
 
