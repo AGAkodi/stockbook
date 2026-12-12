@@ -28,6 +28,14 @@ def test_missing_required_lists_names() -> None:
     assert "ANTHROPIC_API_KEY" in s.missing_required()
 
 
+def test_http_client_logs_cannot_leak_tokens() -> None:
+    """httpx logs request URLs at INFO; Telegram URLs contain the bot token."""
+    import logging
+
+    for name in ("httpx", "httpcore"):
+        assert not logging.getLogger(name).isEnabledFor(logging.INFO)
+
+
 def test_default_channel_is_telegram() -> None:
     assert Settings(_env_file=None).channel == "telegram"
 

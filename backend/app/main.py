@@ -13,6 +13,9 @@ from app.config import get_settings
 from app.db import dispose_engine
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+# httpx logs full request URLs at INFO, and Telegram puts the bot token in the URL.
+for _noisy in ("httpx", "httpcore"):
+    logging.getLogger(_noisy).setLevel(logging.WARNING)
 logger = logging.getLogger("stockbook")
 
 
