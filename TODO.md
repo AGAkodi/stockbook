@@ -325,7 +325,7 @@ DEMO_STAFF_PHONE=
 
 - [ ] Start Meta Business verification and create the WhatsApp Cloud API app on day one (approval can be slow) — **parked 2026-12-12, demo uses Telegram; app + business "Stock Keeper" exist, profile incomplete**
 - [ ] Add your own number as a test recipient on the Meta test number — **parked**
-- [ ] Create Telegram bot with BotFather (now the demo channel)
+- [x] Create Telegram bot with BotFather (now the demo channel): @infostockbookbot
 - [x] Create Neon Postgres (Vercel → Storage → Neon, free plan) and object storage bucket `stockbook-media` (done 2026-12-12 via Vercel CLI; region us-east-1)
 - [ ] Get Anthropic and OpenAI API keys, set spend limits
 - [x] Init repo with the layout above, `CLAUDE.md`, `TODO.md`, `.env.example` (`dashboard/` and `demo/` come in Phase 4)
@@ -351,6 +351,8 @@ DEMO_STAFF_PHONE=
 - [ ] `seed.py`: one demo shop "Mama Ngozi Provisions, Minna", 12 items with prices and aliases, 1 owner + 1 staff (code done and tested; **prices are DRAFT until the owner confirms**)
 
 **Done when:** sending any message type to the bot gets a correct echo and appears in `messages`.
+
+**Verified 2026-12-12 on Telegram:** text, voice note, photo and PDF each echoed correctly; all 16 in/out messages logged in Neon; the 3 media files stored in Neon Object Storage; owner linked via contact share.
 
 ### Phase 2: Inputs (2.5 to 3 days)
 
