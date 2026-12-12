@@ -1,0 +1,290 @@
+"""Phase 2 input flows through the real router and a real Postgres.
+
+The model is a fake that returns queued, clearly labelled mock outputs, so these tests check
+our code (matching, units, confirmation, ledger rows), not the model.
+Skipped unless TEST_DATABASE_URL is set (see conftest.py).
+"""
+
+from decimal import Decimal
+from typing import Any
+
+import pytest
+from sqlalchemy import func, select
+
+from app import inbound
+from app.channels.base import IncomingMessage
+from app.fmt import local_today
+from app.models import CashCount, Item, PendingReply, StockEvent
+from app.schemas import PhotoReading, RestockLine, RestockLines, ShelfCount, TextIntent
+from app.seed import seed
+from tests.conftest import TEST_URL
+
+pytestmark = pytest.mark.skipif(not TEST_URL, reason="TEST_DATABASE_URL not set")
+OWNER, STAFF = "08000000001", "08000000002"  # mock numbers
+OWNER_ID = "2348000000001"
+
+
+class FakeLLM:
+    """Returns queued mock outputs in order; records what it was asked."""
+
+    def __init__(self, *outputs: Any, heard: str = "") -> None:
+        self.outputs = list(outputs)
+        self.heard = heard
+        self.calls: list[tuple[str, str]] = []
+
+    async def extract(self, schema, system, user, *, role="fast", images=None):
+        self.calls.append((schema.__name__, role))
+        out = self.outputs.pop(0)
+        assert isinstance(out, schema), f"test queued {type(out).__name__}, code asked {schema}"
+        return out
+
+    async def transcribe(self, audio, filename, prompt=""):
+        self.calls.append(("transcribe", prompt))
+        return self.heard
+
+
+class Chan:
+    name = "whatsapp"
+
+    def __init__(self) -> None:
+        self.sent: list[str] = []
+
+    async def send_text(self, to, text):
+        self.sent.append(text)
+
+    async def send_alert(self, to, text):
+        self.sent.append(text)
+
+    async def send_onboarding(self, to, text):
+        self.sent.append(text)
+
+
+class Store:
+    async def put(self, key, data, mime):
+        return f"s3://test/{key}"
+
+
+_n = 0
+
+
+async def send(session, llm, *, sender=OWNER_ID, **kw) -> list[str]:
+    global _n
+    _n += 1
+    ch = Chan()
+    msg = IncomingMessage(channel="whatsapp", sender=sender, message_id=f"m{_n}", **kw)
+    await inbound.process(session, msg, ch, Store(), llm=llm)
+    return ch.sent
+
+
+def lines(*specs) -> RestockLines:
+    return RestockLines(
+        lines=[RestockLine(item_name=n, quantity=q, unit=u, total_cost=c) for n, q, u, c in specs]
+    )
+
+
+async def restocks(session, confirmed: bool | None = None) -> list[tuple[str, Decimal, bool]]:
+    stmt = select(Item.name, StockEvent.quantity, StockEvent.confirmed).join(
+        Item, Item.id == StockEvent.item_id
+    )
+    stmt = stmt.where(StockEvent.type == "restock").order_by(Item.name)
+    if confirmed is not None:
+        stmt = stmt.where(StockEvent.confirmed.is_(confirmed))
+    return [tuple(r) for r in (await session.execute(stmt)).all()]
+
+
+async def test_cash_count_upserts_per_day(session) -> None:
+    await seed(session, OWNER, STAFF)
+    await send(session, object(), sender="2348000000002", kind="text", text="cash 45k")
+    await send(session, object(), sender="2348000000002", kind="text", text="47,500")
+    [row] = (await session.execute(select(CashCount))).scalars().all()
+    assert row.amount == Decimal("47500") and row.date == local_today()
+    assert row.reported_by is not None and row.source_ref.startswith("m")
+
+
+async def test_voice_restock_confirm_flow(session) -> None:
+    await seed(session, OWNER, STAFF)
+    llm = FakeLLM(
+        lines(("Indomie", 20, "carton", 182000), ("coke", 10, "crate", None)),
+        heard="I don collect 20 carton Indomie for 182k and 10 crate Coke",
+    )
+    sent = await send(session, llm, kind="audio", media_bytes=b"OGG", media_mime="audio/ogg")
+    assert sent[0] == "Working on it..."
+    assert "20 carton Indomie Chicken 70g (800 pcs) at ₦227.50 each" in sent[1]
+    assert "10 crate Coca-Cola 35cl glass (240 pcs)" in sent[1] and "Reply 1 to confirm" in sent[1]
+    assert "Indomie" in llm.calls[0][1]  # Whisper was primed with item names
+    assert await restocks(session, confirmed=True) == []  # nothing counts yet
+
+    sent = await send(session, object(), kind="text", text="1")
+    assert sent == ["Done. 2 restock lines confirmed and added to your stock."]
+    rows = await restocks(session)
+    assert rows == [
+        ("Coca-Cola 35cl glass", Decimal("240.00"), True),
+        ("Indomie Chicken 70g", Decimal("800.00"), True),
+    ]
+    assert await session.scalar(select(func.count()).select_from(PendingReply)) == 0
+
+
+async def test_fix_removes_unconfirmed_rows(session) -> None:
+    await seed(session, OWNER, STAFF)
+    llm = FakeLLM(TextIntent(intent="restock"), lines(("coke", 10, "crate", None)))
+    await send(session, llm, kind="text", text="I buy 10 crate coke")
+    sent = await send(session, object(), kind="text", text="2")
+    assert sent[0].startswith("No problem, I removed it.")
+    assert await restocks(session) == []
+
+
+async def test_new_item_asks_price_then_pack_size_then_confirms(session) -> None:
+    await seed(session, OWNER, STAFF)
+    llm = FakeLLM(
+        TextIntent(intent="restock"),
+        lines(("Golden Morn", 2, "carton", 30000), ("fanta", 1, "crate", None)),
+    )
+    sent = await send(session, llm, kind="text", text="2 carton golden morn 30k, 1 crate fanta")
+    assert 'New item? "Golden Morn"' in sent[0] and "how many pieces" in sent[0]
+
+    sent = await send(session, object(), kind="text", text="1800")
+    assert sent == ["How many pieces are in one carton of Golden Morn? e.g. 1800 x 12"]
+
+    sent = await send(session, object(), kind="text", text="1800 x 12")
+    assert sent[0].startswith("Added Golden Morn at ₦1,800 each.")
+    assert "2 carton Golden Morn (24 pcs) at ₦1,250 each" in sent[0]
+    assert "1 crate Fanta Orange 35cl glass (24 pcs)" in sent[0]
+
+    await send(session, object(), kind="text", text="yes")
+    item = (await session.execute(select(Item).where(Item.name == "Golden Morn"))).scalar_one()
+    assert (item.selling_price, item.units_per_pack, item.unit) == (Decimal(1800), 12, "carton")
+    assert len(await restocks(session, confirmed=True)) == 2
+
+
+async def test_skip_new_item_keeps_known_lines(session) -> None:
+    await seed(session, OWNER, STAFF)
+    llm = FakeLLM(
+        TextIntent(intent="restock"),
+        lines(("Bournvita", 3, "unit", None), ("peak", 1, "carton", None)),
+    )
+    await send(session, llm, kind="text", text="3 bournvita, 1 carton peak")
+    sent = await send(session, object(), kind="text", text="skip")
+    assert "I logged: 1 carton Peak Evaporated Milk 160g (48 pcs)" in sent[0]
+
+
+async def test_cash_still_works_while_a_question_is_open(session) -> None:
+    await seed(session, OWNER, STAFF)
+    llm = FakeLLM(TextIntent(intent="restock"), lines(("coke", 1, "crate", None)))
+    await send(session, llm, kind="text", text="1 crate coke")
+    sent = await send(session, object(), kind="text", text="cash 30000")
+    assert "₦30,000 logged" in sent[0]
+    sent = await send(session, object(), kind="text", text="1")  # still answers the restock
+    assert sent[0].startswith("Done. 1 restock line confirmed")
+
+
+async def test_shelf_photo_opening_then_count_and_correction(session) -> None:
+    await seed(session, OWNER, STAFF)
+    reading = PhotoReading(
+        photo_kind="shelf",
+        shelf_counts=[
+            ShelfCount(item_name="Coca-Cola 35cl glass", count=20, confidence=0.9),
+            ShelfCount(item_name="Fanta Orange 35cl glass", count=7, confidence=0.5),
+            ShelfCount(item_name="Bournvita", count=3, confidence=0.9),
+        ],
+        receipt_lines=[],
+        supplier=None,
+    )
+    llm = FakeLLM(reading)
+    sent = await send(session, llm, **PHOTO)
+    assert sent[0] == "Working on it..."
+    assert sent[1].startswith("Opening stock from your photo:")
+    assert (
+        "Fanta Orange 35cl glass: 7 (not sure)" in sent[1]
+        and "Not on your list: Bournvita" in sent[1]
+    )
+    assert llm.calls == [("PhotoReading", "vision")]
+
+    sent = await send(session, object(), kind="text", text="Fanta 9")
+    assert sent[0].startswith("Updated Fanta Orange 35cl glass: 9.")
+    fanta = (
+        await session.execute(
+            select(StockEvent).join(Item).where(Item.name == "Fanta Orange 35cl glass")
+        )
+    ).scalar_one()
+    assert (fanta.type, fanta.quantity, fanta.confidence, fanta.source) == (
+        "opening",
+        Decimal(9),
+        1.0,
+        "manual",
+    )
+    assert fanta.source_ref.startswith("s3://test/")
+    await send(session, object(), kind="text", text="ok")
+
+    await send(
+        session, FakeLLM(reading), kind="image", media_bytes=_jpeg(), media_mime="image/jpeg"
+    )
+    kinds = (await session.execute(select(StockEvent.type).distinct())).scalars().all()
+    assert sorted(kinds) == ["count", "opening"]
+
+
+async def test_receipt_photo_goes_through_restock_confirmation(session) -> None:
+    await seed(session, OWNER, STAFF)
+    reading = PhotoReading(
+        photo_kind="receipt",
+        shelf_counts=[],
+        receipt_lines=[
+            RestockLine(item_name="PEAK MILK 160G", quantity=2, unit="ctn", total_cost=None)
+        ],
+        supplier="Mock Supplier Ltd",
+    )
+    sent = await send(
+        session, FakeLLM(reading), kind="image", media_bytes=_jpeg(), media_mime="image/jpeg"
+    )
+    assert "2 carton Peak Evaporated Milk 160g (96 pcs)" in sent[1]
+    [(_name, _quantity, confirmed)] = await restocks(session)
+    assert confirmed is False
+    ev = (await session.execute(select(StockEvent))).scalar_one()
+    assert ev.source == "receipt" and ev.confidence == pytest.approx(0.85)
+
+
+async def test_question_gets_coming_soon_and_statement_file_is_acknowledged(session) -> None:
+    await seed(session, OWNER, STAFF)
+    sent = await send(
+        session, FakeLLM(TextIntent(intent="question")), kind="text", text="wetin dey finish?"
+    )
+    assert "coming soon" in sent[0]
+    sent = await send(
+        session, object(), kind="document", media_bytes=b"%PDF", media_mime="application/pdf"
+    )
+    assert "statement" in sent[0].lower()
+
+
+async def test_model_failure_gives_a_friendly_retry(session) -> None:
+    from app.llm.client import LLMError
+
+    class Broken(FakeLLM):
+        async def extract(self, *a, **k):
+            raise LLMError("down")
+
+    await seed(session, OWNER, STAFF)
+    sent = await send(session, Broken(), kind="text", text="10 crate coke")
+    assert sent == ["Sorry, I couldn't process that just now. Please try again in a minute."]
+
+
+async def test_cash_reminder_targets_shops_without_cash(session) -> None:
+    from app.scheduler import cash_reminder_recipients
+
+    await seed(session, OWNER, STAFF)
+    [r] = await cash_reminder_recipients(session, "whatsapp")
+    assert r.address == "2348000000002"  # staff, not owner
+    assert await cash_reminder_recipients(session, "telegram") == []  # nobody linked yet
+    await send(session, object(), sender="2348000000002", kind="text", text="cash 45000")
+    assert await cash_reminder_recipients(session, "whatsapp") == []
+
+
+def _jpeg() -> bytes:  # a blank mock photo
+    import io
+
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 64), "white").save(buf, "JPEG")
+    return buf.getvalue()
+
+
+PHOTO = {"kind": "image", "media_bytes": _jpeg(), "media_mime": "image/jpeg"}

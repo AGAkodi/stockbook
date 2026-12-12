@@ -87,22 +87,37 @@ def _outbound(session: FakeSession) -> list[Message]:
     return [o for o in session.added if isinstance(o, Message) and o.direction == "out"]
 
 
-async def test_known_sender_gets_echo_and_reply_is_logged(fakes) -> None:
+async def test_known_sender_is_routed_and_replies_are_logged(fakes, monkeypatch) -> None:
+    seen = {}
+
+    async def fake_route(ctx):
+        seen["ctx"] = ctx
+        await ctx.say("Working on it...")
+        return "routed"
+
+    monkeypatch.setattr(inbound, "route_message", fake_route)
     session, channel, store = FakeSession(), FakeChannel(), FakeStore()
-    await inbound.process(session, _msg(text="hello"), channel, store)
-    assert channel.sent == [("text", "2348000000001", 'Got your message: "hello"')]
+    await inbound.process(session, _msg(text="hello"), channel, store, llm=object())
+    assert [s[2] for s in channel.sent] == ["Working on it...", "routed"]
     assert fakes["logged"] == [("m1", SHOP.shop_id)]
-    [out] = _outbound(session)
-    assert out.body == 'Got your message: "hello"' and out.shop_id == SHOP.shop_id
+    assert [o.body for o in _outbound(session)] == ["Working on it...", "routed"]
+    assert seen["ctx"].source_ref == "m1"  # no media: the message id is the provenance
 
 
-async def test_media_is_stored_and_ref_saved(fakes) -> None:
+async def test_media_is_stored_and_ref_passed_to_router(fakes, monkeypatch) -> None:
+    seen = {}
+
+    async def fake_route(ctx):
+        seen["ref"] = ctx.source_ref
+        return "ok"
+
+    monkeypatch.setattr(inbound, "route_message", fake_route)
     session, channel, store = FakeSession(), FakeChannel(), FakeStore()
     msg = _msg(kind="audio", media_bytes=b"OGG", media_mime="audio/ogg")
-    await inbound.process(session, msg, channel, store)
+    await inbound.process(session, msg, channel, store, llm=object())
     assert len(store.puts) == 1 and store.puts[0].startswith(f"shops/{SHOP.shop_id}/")
     assert len(session.executed) == 1  # UPDATE messages SET media_ref
-    assert channel.sent[0][2] == "Got a voice note"
+    assert seen["ref"] == f"s3://stockbook-media/{store.puts[0]}"
 
 
 async def test_unknown_sender_gets_onboarding(fakes) -> None:

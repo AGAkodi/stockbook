@@ -1,10 +1,29 @@
-"""Message kind -> handler. Phase 1: echo mode (reply with what was detected)."""
+"""Message kind -> handler.
 
+Order: an open question for this person first, then by message kind. Channel-agnostic:
+handlers get a Ctx and return the reply text; ``ctx.say`` sends interim messages.
+"""
+
+import logging
+import uuid
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.channels.base import IncomingMessage
+from app.fmt import local_today
+from app.handlers import cash, restocks, shelf
 from app.identity import Member
+from app.llm.client import LLMClient, LLMError, get_llm
+from app.llm.prompts import RESTOCK_INTENT
+from app.pending import get_pending
+from app.schemas import TextIntent
+from app.speech import transcribe
+
+logger = logging.getLogger("stockbook.router")
 
 _SHEET_MIMES = {
     "application/vnd.ms-excel",
@@ -72,6 +91,149 @@ def echo_reply(msg: IncomingMessage) -> str:
     return _ECHO[route]
 
 
-async def route_message(msg: IncomingMessage, member: Member) -> str:
+WORKING = "Working on it..."
+STATEMENTS_SOON = (
+    "Got your statement file. Reading statements is coming soon: I'll tell you when it's ready."
+)
+QUESTIONS_SOON = (
+    "I can log restocks, shelf counts and your daily cash now. "
+    "Answering questions like that is coming soon."
+)
+HELP = (
+    "Send me:\n- a voice note or text of what you bought, e.g. 20 carton Indomie\n"
+    "- a photo of your shelf to count stock\n- a supplier receipt photo\n"
+    "- today's cash, e.g. cash 45000"
+)
+TRY_AGAIN = "Sorry, I couldn't process that just now. Please try again in a minute."
+
+
+@dataclass
+class Ctx:
+    session: AsyncSession
+    msg: IncomingMessage
+    member: Member
+    source_ref: str  # storage path for media, else the message id
+    say: Callable[[str], Awaitable[None]]
+    llm: LLMClient
+
+    @property
+    def shop_id(self) -> uuid.UUID:
+        return self.member.shop_id
+
+    @property
+    def staff_id(self) -> uuid.UUID | None:
+        return self.member.staff_id
+
+
+async def route_message(ctx: Ctx) -> str:
     """Return the reply for a message from a known shop member."""
-    return echo_reply(msg)
+    try:
+        return await _route(ctx)
+    except LLMError:
+        logger.exception("Model call failed for message %s", ctx.msg.message_id)
+        await ctx.session.rollback()
+        return TRY_AGAIN
+
+
+async def _route(ctx: Ctx) -> str:
+    route = detect_route(ctx.msg)
+    text = (ctx.msg.text or "").strip()
+
+    if route is Route.TEXT and (reply := await _answer_pending(ctx, text)) is not None:
+        return reply
+
+    match route:
+        case Route.TEXT:
+            return await _text(ctx, text)
+        case Route.VOICE:
+            await ctx.say(WORKING)
+            items = await restocks.load_items(ctx.session, ctx.shop_id)
+            heard = await transcribe(ctx.llm, ctx.msg.media_bytes or b"", ctx.msg.media_mime, items)
+            if not heard:
+                return "I couldn't hear anything in that voice note. Please try again."
+            lines = await restocks.parse_restock_text(ctx.llm, heard)
+            if not lines:
+                return f'I heard: "{heard}". I can only log restocks by voice for now. ' + HELP
+            return await restocks.start_restock(
+                ctx.session,
+                ctx.shop_id,
+                ctx.staff_id,
+                lines,
+                source="voice",
+                source_ref=ctx.source_ref,
+                confidence=0.9,
+            )
+        case Route.PHOTO:
+            return await _photo(ctx)
+        case Route.STATEMENT_PDF | Route.STATEMENT_CSV | Route.STATEMENT_SHEET:
+            return STATEMENTS_SOON
+        case _:
+            return echo_reply(ctx.msg)
+
+
+async def _answer_pending(ctx: Ctx, text: str) -> str | None:
+    pending = await get_pending(ctx.session, ctx.staff_id)
+    if pending is None:
+        return None
+    payload = dict(pending.payload)
+    if pending.kind == "restock_confirm":
+        return await restocks.answer_confirm(ctx.session, ctx.staff_id, payload, text)
+    if pending.kind == "new_item":
+        return await restocks.answer_new_item(ctx.session, ctx.shop_id, ctx.staff_id, payload, text)
+    if pending.kind == "shelf_review":
+        items = await restocks.load_items(ctx.session, ctx.shop_id)
+        return await shelf.answer_shelf_review(ctx.session, ctx.staff_id, payload, text, items)
+    return None
+
+
+async def _text(ctx: Ctx, text: str) -> str:
+    if (amount := cash.parse_cash(text)) is not None:
+        return await cash.record_cash(
+            ctx.session, ctx.shop_id, ctx.staff_id, local_today(), amount, ctx.source_ref
+        )
+    if text.lower().strip("/ ") in ("start", "help", "menu", "hi", "hello"):
+        return HELP
+    intent = (await ctx.llm.extract(TextIntent, RESTOCK_INTENT, text, role="fast")).intent
+    if intent == "restock":
+        lines = await restocks.parse_restock_text(ctx.llm, text)
+        return await restocks.start_restock(
+            ctx.session,
+            ctx.shop_id,
+            ctx.staff_id,
+            lines,
+            source="manual",
+            source_ref=ctx.source_ref,
+        )
+    if intent == "question":
+        return QUESTIONS_SOON
+    return HELP
+
+
+async def _photo(ctx: Ctx) -> str:
+    await ctx.say(WORKING)
+    items = await restocks.load_items(ctx.session, ctx.shop_id)
+    reading = await shelf.read_photo(
+        ctx.llm, ctx.msg.media_bytes or b"", ctx.msg.media_mime or "image/jpeg", items
+    )
+    if reading.photo_kind == "shelf":
+        return await shelf.save_shelf_counts(
+            ctx.session, ctx.shop_id, ctx.staff_id, reading.shelf_counts, items, ctx.source_ref
+        )
+    if reading.photo_kind == "receipt":
+        if not reading.receipt_lines:
+            return "I couldn't read the items on that receipt. Try a flatter, brighter photo."
+        return await restocks.start_restock(
+            ctx.session,
+            ctx.shop_id,
+            ctx.staff_id,
+            reading.receipt_lines,
+            source="receipt",
+            source_ref=ctx.source_ref,
+            confidence=0.85,
+        )
+    if reading.photo_kind == "statement":
+        return STATEMENTS_SOON
+    return "I couldn't see a shelf or a receipt in that photo. " + HELP
+
+
+__all__ = ["Ctx", "Route", "detect_route", "echo_reply", "get_llm", "route_message"]

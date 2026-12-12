@@ -17,6 +17,7 @@ dependencies = [
   "pdfplumber>=0.11",
   "pandas>=2.2",
   "openpyxl>=3.1",
+  "pillow>=10",  # shrink photos before vision calls (already installed via pdfplumber)
   "rapidfuzz>=3.10",
   "boto3>=1.35",  # S3-compatible file storage (Neon Object Storage for the demo)
 ]

@@ -6,11 +6,6 @@ The database is wiped (downgrade to base, then upgrade) — never point this at 
     $env:TEST_DATABASE_URL="postgresql://postgres:pg@localhost:55432/postgres"; pytest -q
 """
 
-import os
-import subprocess
-import sys
-from pathlib import Path
-
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
@@ -18,32 +13,13 @@ from sqlalchemy import func, select
 
 from app import inbound
 from app.channels.base import IncomingMessage
-from app.db import make_engine
 from app.identity import find_member
 from app.models import Base, Item, Message, Staff
 from app.seed import ITEMS, seed
+from tests.conftest import TEST_URL
 
-TEST_URL = os.environ.get("TEST_DATABASE_URL", "")
 pytestmark = pytest.mark.skipif(not TEST_URL, reason="TEST_DATABASE_URL not set")
-BACKEND = Path(__file__).resolve().parent.parent
 OWNER, STAFF = "08000000001", "08000000002"  # mock numbers
-
-
-def _alembic(*args: str) -> None:
-    env = {**os.environ, "DATABASE_URL_DIRECT": TEST_URL, "DATABASE_URL": TEST_URL}
-    subprocess.run([sys.executable, "-m", "alembic", *args], cwd=BACKEND, env=env, check=True)
-
-
-@pytest.fixture
-async def session():
-    _alembic("downgrade", "base")
-    _alembic("upgrade", "head")
-    engine = make_engine(TEST_URL, pooled=False)
-    from sqlalchemy.ext.asyncio import async_sessionmaker
-
-    async with async_sessionmaker(engine, expire_on_commit=False)() as s:
-        yield s
-    await engine.dispose()
 
 
 async def test_models_match_migration(session) -> None:
@@ -103,20 +79,36 @@ class _Store:
         return f"s3://test/{key}"
 
 
-async def test_echo_end_to_end_and_dedupe(session) -> None:
+async def test_cash_message_end_to_end_and_dedupe(session) -> None:
+    from app.fmt import day_label, local_today
+
     await seed(session, OWNER, STAFF)
     ch = _Channel()
     msg = IncomingMessage(
         channel="whatsapp",
         sender="2348000000002",
-        kind="image",
+        kind="text",
         message_id="wamid.E2E",
-        media_bytes=b"jpg",
-        media_mime="image/jpeg",
+        text="cash 45k",
     )
-    await inbound.process(session, msg, ch, _Store())
-    await inbound.process(session, msg, ch, _Store())  # webhook retry
-    assert ch.sent == ["Got a photo"]
+    await inbound.process(session, msg, ch, _Store(), llm=object())
+    await inbound.process(session, msg, ch, _Store(), llm=object())  # webhook retry
+    assert ch.sent == [f"Cash for {day_label(local_today())}: ₦45,000 logged. Thank you!"]
     rows = (await session.execute(select(Message).order_by(Message.created_at))).scalars().all()
-    assert [(r.direction, r.kind) for r in rows] == [("in", "image"), ("out", "text")]
-    assert rows[0].media_ref and rows[0].media_ref.startswith("s3://test/shops/")
+    assert [(r.direction, r.kind) for r in rows] == [("in", "text"), ("out", "text")]
+
+
+async def test_media_ref_is_stored(session) -> None:
+    await seed(session, OWNER, STAFF)
+    msg = IncomingMessage(
+        channel="whatsapp",
+        sender="2348000000002",
+        kind="document",
+        message_id="wamid.DOC",
+        media_bytes=b"%PDF",
+        media_mime="application/pdf",
+        media_filename="opay.pdf",
+    )
+    await inbound.process(session, msg, _Channel(), _Store(), llm=object())
+    row = (await session.execute(select(Message).where(Message.direction == "in"))).scalar_one()
+    assert row.media_ref and row.media_ref.startswith("s3://test/shops/")

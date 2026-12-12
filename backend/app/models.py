@@ -194,3 +194,22 @@ class Message(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=True
     )
+
+
+class PendingReply(Base):
+    """The one open question StockBook is waiting on for a person (a new one replaces it)."""
+
+    __tablename__ = "pending_replies"
+
+    id: Mapped[uuid.UUID] = _pk()
+    shop_id: Mapped[uuid.UUID | None] = _shop_fk()
+    staff_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("staff.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
+    kind: Mapped[str] = mapped_column(Text, nullable=False)  # restock_confirm|new_item|shelf_review
+    payload: Mapped[Any] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb"), default=dict
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=True
+    )

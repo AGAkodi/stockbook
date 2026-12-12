@@ -14,8 +14,9 @@ from app.channels.base import Channel, IncomingMessage
 from app.config import get_settings
 from app.db import get_sessionmaker
 from app.identity import Member, find_member, link_sender
+from app.llm.client import LLMClient, get_llm
 from app.models import Message
-from app.router import route_message
+from app.router import Ctx, route_message
 from app.storage import MediaStore, get_store, media_key
 
 logger = logging.getLogger("stockbook.inbound")
@@ -62,11 +63,17 @@ async def send_and_log(
         await channel.send_onboarding(to, text)
     else:
         await channel.send_text(to, text)
+    await log_outbound(session, channel.name, to, text, shop_id)
+
+
+async def log_outbound(
+    session: AsyncSession, channel_name: str, to: str, text: str, shop_id: uuid.UUID | None
+) -> None:
     session.add(
         Message(
             shop_id=shop_id,
             direction="out",
-            channel=channel.name,
+            channel=channel_name,
             sender=to,
             kind="text",
             body=text,
@@ -76,7 +83,11 @@ async def send_and_log(
 
 
 async def process(
-    session: AsyncSession, msg: IncomingMessage, channel: Channel, store: MediaStore
+    session: AsyncSession,
+    msg: IncomingMessage,
+    channel: Channel,
+    store: MediaStore,
+    llm: LLMClient | None = None,
 ) -> None:
     member: Member | None = await find_member(session, msg.channel, msg.sender)
     linked_now = False
@@ -91,10 +102,13 @@ async def process(
         await session.rollback()
         return
 
+    source_ref = msg.message_id
     if msg.media_bytes:
         key = media_key(shop_id, msg.message_id, msg.ts, msg.media_mime, msg.media_filename)
-        ref = await store.put(key, msg.media_bytes, msg.media_mime)
-        await session.execute(update(Message).where(Message.id == row_id).values(media_ref=ref))
+        source_ref = await store.put(key, msg.media_bytes, msg.media_mime)
+        await session.execute(
+            update(Message).where(Message.id == row_id).values(media_ref=source_ref)
+        )
     await session.commit()
 
     if member is None:
@@ -104,7 +118,12 @@ async def process(
         who = f", {member.name}" if member.name else ""
         reply = f"Thanks{who}! You're now linked to {member.shop_name}."
     else:
-        reply = await route_message(msg, member)
+
+        async def say(text: str) -> None:
+            await send_and_log(session, channel, msg.sender, text, shop_id)
+
+        ctx = Ctx(session, msg, member, source_ref, say, llm or get_llm())
+        reply = await route_message(ctx)
     await send_and_log(session, channel, msg.sender, reply, shop_id)
 
 

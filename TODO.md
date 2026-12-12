@@ -271,6 +271,15 @@ create table messages (                   -- audit log of every inbound/outbound
   external_id text unique,                -- added: provider message id, makes webhook retries idempotent
   created_at timestamptz default now()
 );
+
+create table pending_replies (            -- added 2026-12-12 (migration 0002): the one open question per person
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid references shops(id) on delete cascade,
+  staff_id uuid not null unique references staff(id) on delete cascade,
+  kind text not null,                     -- restock_confirm | new_item | shelf_review
+  payload jsonb not null default '{}',    -- event ids, items waiting for a price
+  created_at timestamptz default now()
+);
 ```
 
 ---
@@ -365,23 +374,25 @@ DEMO_STAFF_PHONE=
 - [ ] Reply summary: "Got your OPay statement: 214 transactions, ₦1,204,500 in, ₦640,000 out. 6 need your check." + quick-reply list of uncertain ones
 
 **Restocks**
-- [ ] `speech.py`: transcribe voice note (Whisper). Pass a prompt with item names and aliases to improve accuracy
-- [ ] Restock parser (`MODEL_FAST`): text -> `[{item_name, quantity, unit, cost?}]`, match to `items` via aliases + fuzzy match (rapidfuzz)
-- [ ] Unit conversion: cartons/crates -> base units via `units_per_pack`
-- [ ] Receipt photo -> `MODEL_VISION` -> same structure
-- [ ] Confirmation message: "I logged: 20 carton Indomie (800 packs), 10 crate Coke (240 bottles). Reply 1 to confirm, 2 to fix." Only confirmed rows count in reconciliation
-- [ ] Unknown item -> ask "New item? What's the selling price?"
+- [x] `speech.py`: transcribe voice note (Whisper). Pass a prompt with item names and aliases to improve accuracy
+- [x] Restock parser (`MODEL_FAST`): text -> `[{item_name, quantity, unit, cost?}]`, match to `items` via aliases + fuzzy match (rapidfuzz)
+- [x] Unit conversion: cartons/crates -> base units via `units_per_pack`
+- [x] Receipt photo -> `MODEL_VISION` -> same structure
+- [x] Confirmation message: "I logged: 20 carton Indomie (800 packs), 10 crate Coke (240 bottles). Reply 1 to confirm, 2 to fix." Only confirmed rows count in reconciliation
+- [x] Unknown item -> ask "New item? What's the selling price?"
 
 **Shelf counts**
-- [ ] Shelf photo -> `MODEL_VISION` with the shop's item list -> `[{item_name, count, confidence}]`
-- [ ] Reply with counts and let staff correct by text ("Coke 18")
-- [ ] First count for a shop = `opening`, later counts = `count`
+- [x] Shelf photo -> `MODEL_VISION` with the shop's item list -> `[{item_name, count, confidence}]`
+- [x] Reply with counts and let staff correct by text ("Coke 18")
+- [x] First count for a shop = `opening`, later counts = `count`
 
 **Cash**
-- [ ] Parse a bare number or "cash 45000" / "45k" from staff -> `cash_counts` for today
-- [ ] Evening reminder to staff at 8pm if no cash count yet (scheduler)
+- [x] Parse a bare number or "cash 45000" / "45k" from staff -> `cash_counts` for today
+- [x] Evening reminder to staff at 8pm if no cash count yet (scheduler)
 
 **Done when:** each input type lands correctly in the ledger from a real WhatsApp message, with tests on fixtures.
+
+**Status 2026-12-12:** restocks, shelf counts and cash are built and tested (fake model + real Postgres); live accuracy on real voice notes and shelf photos not yet measured. Statements wait on real exports.
 
 ### Phase 3: The core (1.5 to 2 days)
 
