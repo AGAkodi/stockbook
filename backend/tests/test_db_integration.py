@@ -69,6 +69,19 @@ async def test_seed_is_idempotent_and_lookup_works(session) -> None:
     assert await find_member(session, "whatsapp", "2348099999999") is None
 
 
+async def test_reseed_with_new_owner_phone_updates_same_shop(session) -> None:
+    from app.models import Shop
+
+    await seed(session, OWNER, STAFF)
+    await seed(session, "08000000009", STAFF)  # owner changed their demo number
+    shops = (await session.execute(select(Shop))).scalars().all()
+    assert len(shops) == 1 and shops[0].owner_phone == "2348000000009"
+    assert await session.scalar(select(func.count()).select_from(Staff)) == 2
+    assert await find_member(session, "whatsapp", "2348000000001") is None
+    new_owner = await find_member(session, "whatsapp", "2348000000009")
+    assert new_owner and new_owner.role == "owner"
+
+
 class _Channel:
     name = "whatsapp"
 

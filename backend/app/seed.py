@@ -118,29 +118,40 @@ ITEMS: list[SeedItem] = [
 
 async def seed(session: AsyncSession, owner_phone: str, staff_phone: str) -> Shop:
     owner_phone, staff_phone = normalize_phone(owner_phone), normalize_phone(staff_phone)
+    # Find the demo shop by owner phone, or by name if the demo phone was changed.
     shop = (
         await session.execute(select(Shop).where(Shop.owner_phone == owner_phone))
+    ).scalar_one_or_none() or (
+        await session.execute(select(Shop).where(Shop.name == SHOP_NAME))
     ).scalar_one_or_none()
     if shop is None:
         shop = Shop(name=SHOP_NAME, owner_phone=owner_phone, channels=SHOP_CHANNELS)
         session.add(shop)
         await session.flush()
     else:
-        shop.name, shop.channels = SHOP_NAME, SHOP_CHANNELS
+        shop.name, shop.owner_phone, shop.channels = SHOP_NAME, owner_phone, SHOP_CHANNELS
 
+    # One owner and one staff member; a changed phone updates the existing row.
     for phone, name, role in (
         (owner_phone, "Mama Ngozi", "owner"),
         (staff_phone, "Shop staff", "staff"),
     ):
         staff = (
-            await session.execute(
-                select(Staff).where(Staff.shop_id == shop.id, Staff.phone == phone)
+            (
+                await session.execute(
+                    select(Staff).where(Staff.shop_id == shop.id, Staff.role == role).limit(1)
+                )
             )
-        ).scalar_one_or_none()
+            .scalars()
+            .first()
+        )
         if staff is None:
             session.add(Staff(shop_id=shop.id, phone=phone, name=name, role=role))
         else:
-            staff.name, staff.role = name, role
+            if staff.phone != phone:
+                staff.telegram_user_id = None  # a new number is a new person; re-link on Telegram
+            staff.phone, staff.name = phone, name
+        await session.flush()
 
     existing = {
         i.name: i
