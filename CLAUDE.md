@@ -24,8 +24,8 @@ This is a solo hackathon build. The goal is a working end-to-end demo, not a pro
 - Backend: Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.0 async, Alembic, APScheduler
 - Database: Neon Postgres (free plan, created through the Vercel Marketplace). Pooled URL for the app, direct URL for Alembic
 - File storage: Neon Object Storage bucket `stockbook-media` (S3 API via boto3; any S3-compatible store works by changing `S3_*`). In dev without `S3_*` keys, media falls back to `backend/.media/`
-- LLM: Anthropic API. `MODEL_SMART` (`claude-sonnet-5-5`) for statement parsing, vision and summaries. `MODEL_FAST` (`claude-haiku-5-5`) for chat, classification and voice-note parsing
-- Speech to text: OpenAI Whisper API, or local faster-whisper when `WHISPER_MODE=local`
+- LLM: **Groq** (OpenAI-compatible API, decided 2026-12-12 for cost; was Anthropic). `MODEL_SMART` (`openai/gpt-oss-120b`) for statement fallback and summaries. `MODEL_FAST` (`openai/gpt-oss-20b`) for chat, classification and voice-note parsing. `MODEL_VISION` (`qwen/qwen3.8-27b`) for shelf photos and receipts
+- Speech to text: Whisper on Groq (`WHISPER_MODEL`, default `whisper-large-v3-turbo`)
 - Parsing: pdfplumber, pandas, openpyxl, rapidfuzz for item matching
 - Channels: **Telegram Bot API runs the demo** (decided 2026-12-12: Meta business profile checks blocked WhatsApp). WhatsApp Cloud API adapter is built and tested but parked; switch with `CHANNEL=whatsapp`
 - Dashboard: Next.js 15 App Router, TypeScript, Tailwind, shadcn/ui, Recharts, read-only from Neon (hard-coded demo login)
@@ -90,7 +90,7 @@ uvicorn app.main:app --reload --port 8000
 
 ## Environment
 
-Copy `.env.example` to `.env`. Required keys: `DATABASE_URL`, `DATABASE_URL_DIRECT`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (plus `S3_REGION`, `S3_BUCKET`), `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `CHANNEL`, plus the active channel's keys: `TELEGRAM_BOT_TOKEN` (telegram) or `WA_PHONE_NUMBER_ID`, `WA_ACCESS_TOKEN`, `WA_VERIFY_TOKEN`, `WA_APP_SECRET` (whatsapp). Never commit `.env` or real statements. Never log full statement contents or access tokens.
+Copy `.env.example` to `.env`. Required keys: `DATABASE_URL`, `DATABASE_URL_DIRECT`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (plus `S3_REGION`, `S3_BUCKET`), `GROQ_API_KEY`, `CHANNEL`, plus the active channel's keys: `TELEGRAM_BOT_TOKEN` (telegram) or `WA_PHONE_NUMBER_ID`, `WA_ACCESS_TOKEN`, `WA_VERIFY_TOKEN`, `WA_APP_SECRET` (whatsapp). Never commit `.env` or real statements. Never log full statement contents or access tokens.
 
 ## Domain rules
 

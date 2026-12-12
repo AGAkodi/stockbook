@@ -12,7 +12,7 @@ REQUIRED_IN_PROD: tuple[str, ...] = (
     "s3_endpoint",
     "s3_access_key_id",
     "s3_secret_access_key",
-    "anthropic_api_key",
+    "groq_api_key",
 )
 # Extra keys needed only by the active chat channel.
 REQUIRED_BY_CHANNEL: dict[str, tuple[str, ...]] = {
@@ -41,14 +41,14 @@ class Settings(BaseSettings):
     s3_secret_access_key: SecretStr | None = None
     s3_bucket: str = "stockbook-media"
 
-    # LLM
-    anthropic_api_key: SecretStr | None = None
-    model_smart: str = "claude-sonnet-5-5"
-    model_fast: str = "claude-haiku-5-5"
-
-    # Speech
-    openai_api_key: SecretStr | None = None
-    whisper_mode: Literal["api", "local"] = "api"
+    # LLM and speech: Groq (OpenAI-compatible API). Decided 2026-12-12 for cost.
+    groq_api_key: SecretStr | None = None
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    model_smart: str = "openai/gpt-oss-120b"  # statement fallback, summaries
+    model_fast: str = "openai/gpt-oss-20b"  # classification, restock parsing, chat
+    model_vision: str = "qwen/qwen3.8-27b"  # shelf photos, receipts
+    llm_timeout_s: float = 60.0
+    whisper_model: str = "whisper-large-v3-turbo"
 
     # WhatsApp
     wa_phone_number_id: str = ""

@@ -30,8 +30,8 @@ statement upload + restock voice note + shelf photo + cash count -> leakage aler
 | File storage | Neon Object Storage bucket `stockbook-media`, S3 API via boto3 (was Supabase Storage, then Cloudflare R2; switched 2026-12-12, free 5 GB during beta) |
 | Dashboard auth | Hard-coded demo login (was Supabase Auth) |
 | DB access | SQLAlchemy 2.0 (async) + Alembic migrations |
-| LLM | Anthropic API. `claude-sonnet-5-5` for statement parsing, vision, summaries. `claude-haiku-5-5` for chat, classification, voice-note parsing |
-| Speech to text | OpenAI Whisper API (`whisper-1`), or local `faster-whisper` if credits are tight |
+| LLM | Groq, OpenAI-compatible API (was Anthropic; switched 2026-12-12 for cost). `openai/gpt-oss-120b` smart, `openai/gpt-oss-20b` fast, `qwen/qwen3.8-27b` vision |
+| Speech to text | Whisper on Groq (`whisper-large-v3-turbo`) |
 | PDF / table parsing | pdfplumber, pandas, openpyxl (Camelot dropped) |
 | Price matcher | Bounded subset-sum in pure Python (OR-Tools only if needed) |
 | Jobs | APScheduler inside the API process for the demo |
@@ -143,7 +143,7 @@ stockbook/
         statement_llm.py      # LLM fallback with strict schema
         totals_check.py
       llm/
-        client.py             # Anthropic wrapper, retries, model choice
+        client.py             # Groq (OpenAI-compatible) wrapper, retries, model choice
         prompts.py
         tools.py              # agent tool definitions -> ledger functions
       speech.py               # whisper wrapper
@@ -291,14 +291,12 @@ S3_ACCESS_KEY_ID=
 S3_SECRET_ACCESS_KEY=
 S3_BUCKET=stockbook-media
 
-# LLM
-ANTHROPIC_API_KEY=
-MODEL_SMART=claude-sonnet-5-5
-MODEL_FAST=claude-haiku-5-5
-
-# Speech
-OPENAI_API_KEY=
-WHISPER_MODE=api            # api | local
+# AI models: Groq
+GROQ_API_KEY=
+MODEL_SMART=openai/gpt-oss-120b
+MODEL_FAST=openai/gpt-oss-20b
+MODEL_VISION=qwen/qwen3.8-27b
+WHISPER_MODEL=whisper-large-v3-turbo
 
 # WhatsApp Cloud API
 WA_PHONE_NUMBER_ID=
@@ -327,9 +325,9 @@ DEMO_STAFF_PHONE=
 - [ ] Add your own number as a test recipient on the Meta test number — **parked**
 - [x] Create Telegram bot with BotFather (now the demo channel): @infostockbookbot
 - [x] Create Neon Postgres (Vercel → Storage → Neon, free plan) and object storage bucket `stockbook-media` (done 2026-12-12 via Vercel CLI; region us-east-1)
-- [ ] Get Anthropic and OpenAI API keys, set spend limits
+- [x] Get an LLM API key, set spend limits: **Groq key in (2026-12-12), replaces Anthropic + OpenAI**
 - [x] Init repo with the layout above, `CLAUDE.md`, `TODO.md`, `.env.example` (`dashboard/` and `demo/` come in Phase 4)
-- [x] Backend: `pyproject.toml` with fastapi, uvicorn, pydantic-settings, sqlalchemy, asyncpg, alembic, anthropic, openai, pdfplumber, pandas, openpyxl, httpx, apscheduler, rapidfuzz, pytest, pytest-asyncio, ruff (camelot-py dropped, see next line)
+- [x] Backend: `pyproject.toml` with fastapi, uvicorn, pydantic-settings, sqlalchemy, asyncpg, alembic, openai (client for Groq), pdfplumber, pandas, openpyxl, httpx, apscheduler, rapidfuzz, pytest, pytest-asyncio, ruff (camelot-py dropped, see next line)
 - [x] Install system deps for Camelot (ghostscript) or skip Camelot and use pdfplumber only: **skipped Camelot, pdfplumber only**
 - [ ] Set up ngrok/cloudflared for local webhook testing
 
@@ -370,12 +368,12 @@ DEMO_STAFF_PHONE=
 - [ ] `speech.py`: transcribe voice note (Whisper). Pass a prompt with item names and aliases to improve accuracy
 - [ ] Restock parser (`MODEL_FAST`): text -> `[{item_name, quantity, unit, cost?}]`, match to `items` via aliases + fuzzy match (rapidfuzz)
 - [ ] Unit conversion: cartons/crates -> base units via `units_per_pack`
-- [ ] Receipt photo -> `MODEL_SMART` vision -> same structure
+- [ ] Receipt photo -> `MODEL_VISION` -> same structure
 - [ ] Confirmation message: "I logged: 20 carton Indomie (800 packs), 10 crate Coke (240 bottles). Reply 1 to confirm, 2 to fix." Only confirmed rows count in reconciliation
 - [ ] Unknown item -> ask "New item? What's the selling price?"
 
 **Shelf counts**
-- [ ] Shelf photo -> `MODEL_SMART` vision with the shop's item list -> `[{item_name, count, confidence}]`
+- [ ] Shelf photo -> `MODEL_VISION` with the shop's item list -> `[{item_name, count, confidence}]`
 - [ ] Reply with counts and let staff correct by text ("Coke 18")
 - [ ] First count for a shop = `opening`, later counts = `count`
 

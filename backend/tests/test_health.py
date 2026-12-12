@@ -25,7 +25,7 @@ def test_settings_load_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_missing_required_lists_names() -> None:
     s = Settings(_env_file=None, app_env="dev")
-    assert "ANTHROPIC_API_KEY" in s.missing_required()
+    assert "GROQ_API_KEY" in s.missing_required()
 
 
 def test_http_client_logs_cannot_leak_tokens() -> None:
@@ -56,7 +56,7 @@ def test_prod_telegram_runs_without_whatsapp_keys() -> None:
         s3_endpoint="https://storage.example.test",
         s3_access_key_id="k",
         s3_secret_access_key="s",
-        anthropic_api_key="x",
+        groq_api_key="x",
         telegram_bot_token="123:t",
     )
     assert s.missing_required() == []
