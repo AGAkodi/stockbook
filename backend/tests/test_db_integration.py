@@ -87,7 +87,7 @@ class _Channel:
 
 class _Store:
     async def put(self, key, data, mime):
-        return f"r2://test/{key}"
+        return f"s3://test/{key}"
 
 
 async def test_echo_end_to_end_and_dedupe(session) -> None:
@@ -106,4 +106,4 @@ async def test_echo_end_to_end_and_dedupe(session) -> None:
     assert ch.sent == ["Got a photo"]
     rows = (await session.execute(select(Message).order_by(Message.created_at))).scalars().all()
     assert [(r.direction, r.kind) for r in rows] == [("in", "image"), ("out", "text")]
-    assert rows[0].media_ref and rows[0].media_ref.startswith("r2://test/shops/")
+    assert rows[0].media_ref and rows[0].media_ref.startswith("s3://test/shops/")

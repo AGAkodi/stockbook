@@ -1,4 +1,4 @@
-"""Media storage: Cloudflare R2 in production, local folder as a dev fallback."""
+"""Media storage: S3-compatible storage (Neon for the demo), local folder as dev fallback."""
 
 import asyncio
 import mimetypes
@@ -36,18 +36,18 @@ def media_key(
     return f"shops/{shop_id or 'unknown'}/{ts:%Y/%m/%d}/{safe_id}{ext}"
 
 
-class R2Store:
+class S3Store:
     def __init__(self, settings: Settings) -> None:
         import boto3
 
-        assert settings.r2_access_key_id and settings.r2_secret_access_key
-        self._bucket = settings.r2_bucket
+        assert settings.s3_access_key_id and settings.s3_secret_access_key
+        self._bucket = settings.s3_bucket
         self._s3 = boto3.client(
             "s3",
-            endpoint_url=f"https://{settings.r2_account_id}.r2.cloudflarestorage.com",
-            aws_access_key_id=settings.r2_access_key_id.get_secret_value(),
-            aws_secret_access_key=settings.r2_secret_access_key.get_secret_value(),
-            region_name="auto",
+            endpoint_url=settings.s3_endpoint,
+            aws_access_key_id=settings.s3_access_key_id.get_secret_value(),
+            aws_secret_access_key=settings.s3_secret_access_key.get_secret_value(),
+            region_name=settings.s3_region,
         )
 
     async def put(self, key: str, data: bytes, mime: str | None) -> str:
@@ -58,7 +58,7 @@ class R2Store:
             Body=data,
             ContentType=mime or "application/octet-stream",
         )
-        return f"r2://{self._bucket}/{key}"
+        return f"s3://{self._bucket}/{key}"
 
 
 class LocalStore:
@@ -73,8 +73,8 @@ class LocalStore:
 
 
 def get_store(settings: Settings) -> MediaStore:
-    if settings.r2_configured:
-        return R2Store(settings)
+    if settings.storage_configured:
+        return S3Store(settings)
     if settings.app_env == "prod":
-        raise RuntimeError("R2 is not configured")
+        raise RuntimeError("File storage (S3_*) is not configured")
     return LocalStore()

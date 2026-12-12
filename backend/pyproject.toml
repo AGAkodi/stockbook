@@ -19,7 +19,7 @@ dependencies = [
   "pandas>=2.2",
   "openpyxl>=3.1",
   "rapidfuzz>=3.10",
-  "boto3>=1.35",  # Cloudflare R2 (S3 API); replaces Supabase Storage
+  "boto3>=1.35",  # S3-compatible file storage (Neon Object Storage for the demo)
 ]
 
 [project.optional-dependencies]

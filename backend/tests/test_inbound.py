@@ -55,7 +55,7 @@ class FakeStore:
 
     async def put(self, key: str, data: bytes, mime: str | None) -> str:
         self.puts.append(key)
-        return f"r2://stockbook-media/{key}"
+        return f"s3://stockbook-media/{key}"
 
 
 @pytest.fixture

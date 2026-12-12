@@ -40,14 +40,14 @@ async def test_local_store_writes(tmp_path: Path) -> None:
 
 def test_store_choice() -> None:
     assert isinstance(get_store(Settings(_env_file=None, app_env="dev")), LocalStore)
-    r2 = Settings(
+    s3 = Settings(
         _env_file=None,
-        r2_account_id="acct",
-        r2_access_key_id="k",
-        r2_secret_access_key="s",
+        s3_endpoint="https://storage.example.test",
+        s3_access_key_id="k",
+        s3_secret_access_key="s",
     )
-    assert r2.r2_configured
-    assert type(get_store(r2)).__name__ == "R2Store"
+    assert s3.storage_configured
+    assert type(get_store(s3)).__name__ == "S3Store"
 
 
 def test_neon_url_converted_for_asyncpg() -> None:

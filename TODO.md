@@ -27,7 +27,7 @@ statement upload + restock voice note + shelf photo + cash count -> leakage aler
 | Chat channel | Telegram Bot API for the demo (polling). WhatsApp Cloud API built and parked |
 | Backend | Python 3.12, FastAPI, Uvicorn, Pydantic v2 |
 | Database | Neon Postgres, free plan, created via the Vercel Marketplace (was Supabase) |
-| File storage | Cloudflare R2 bucket `stockbook-media`, S3 API via boto3 (was Supabase Storage) |
+| File storage | Neon Object Storage bucket `stockbook-media`, S3 API via boto3 (was Supabase Storage, then Cloudflare R2; switched 2026-12-12, free 5 GB during beta) |
 | Dashboard auth | Hard-coded demo login (was Supabase Auth) |
 | DB access | SQLAlchemy 2.0 (async) + Alembic migrations |
 | LLM | Anthropic API. `claude-sonnet-5-5` for statement parsing, vision, summaries. `claude-haiku-5-5` for chat, classification, voice-note parsing |
@@ -36,7 +36,7 @@ statement upload + restock voice note + shelf photo + cash count -> leakage aler
 | Price matcher | Bounded subset-sum in pure Python (OR-Tools only if needed) |
 | Jobs | APScheduler inside the API process for the demo |
 | Dashboard | Next.js 15 (App Router), TypeScript, Tailwind, shadcn/ui, Recharts |
-| Deploy | Backend on Render or Railway. Dashboard on Vercel. DB on Neon. Media on R2 |
+| Deploy | Backend on Render or Railway. Dashboard on Vercel. DB and media on Neon |
 | Tunnel for local webhooks | ngrok or cloudflared |
 | Testing | pytest, pytest-asyncio, httpx test client |
 | Lint / format | ruff check + ruff format (Python). eslint, prettier (TS) |
@@ -284,11 +284,12 @@ DATABASE_URL=postgresql+asyncpg://...
 DATABASE_URL_DIRECT=        # Neon direct (non-pooler) URL, used by Alembic
 TIMEZONE=Africa/Lagos
 
-# Cloudflare R2
-R2_ACCOUNT_ID=
-R2_ACCESS_KEY_ID=
-R2_SECRET_ACCESS_KEY=
-R2_BUCKET=stockbook-media
+# File storage (S3-compatible; Neon Object Storage for the demo)
+S3_ENDPOINT=
+S3_REGION=us-east-1
+S3_ACCESS_KEY_ID=
+S3_SECRET_ACCESS_KEY=
+S3_BUCKET=stockbook-media
 
 # LLM
 ANTHROPIC_API_KEY=
@@ -325,7 +326,7 @@ DEMO_STAFF_PHONE=
 - [ ] Start Meta Business verification and create the WhatsApp Cloud API app on day one (approval can be slow) — **parked 2026-12-12, demo uses Telegram; app + business "Stock Keeper" exist, profile incomplete**
 - [ ] Add your own number as a test recipient on the Meta test number — **parked**
 - [ ] Create Telegram bot with BotFather (now the demo channel)
-- [ ] Create Neon Postgres (Vercel → Storage → Neon, free plan) and Cloudflare R2 bucket `stockbook-media` + API token
+- [x] Create Neon Postgres (Vercel → Storage → Neon, free plan) and object storage bucket `stockbook-media` (done 2026-12-12 via Vercel CLI; region us-east-1)
 - [ ] Get Anthropic and OpenAI API keys, set spend limits
 - [x] Init repo with the layout above, `CLAUDE.md`, `TODO.md`, `.env.example` (`dashboard/` and `demo/` come in Phase 4)
 - [x] Backend: `pyproject.toml` with fastapi, uvicorn, pydantic-settings, sqlalchemy, asyncpg, alembic, anthropic, openai, pdfplumber, pandas, openpyxl, httpx, apscheduler, rapidfuzz, pytest, pytest-asyncio, ruff (camelot-py dropped, see next line)
@@ -344,7 +345,7 @@ DEMO_STAFF_PHONE=
 - [x] WhatsApp send text message (and a utility template for alerts outside the 24h window)
 - [x] Telegram adapter with the same interface (polling is fine for the demo)
 - [x] Message audit log into `messages`
-- [ ] Upload all inbound media to R2, store `r2://bucket/key` as `source_ref` (code done, tested with a fake store and the local fallback; **untested against a real R2 bucket until keys are in**)
+- [x] Upload all inbound media to object storage, store `s3://bucket/key` as `source_ref`
 - [x] Shop lookup by sender phone (owner or staff). Unknown number -> onboarding reply
 - [x] `router.py` echo mode: reply with detected kind ("Got a PDF", "Got a voice note")
 - [ ] `seed.py`: one demo shop "Mama Ngozi Provisions, Minna", 12 items with prices and aliases, 1 owner + 1 staff (code done and tested; **prices are DRAFT until the owner confirms**)

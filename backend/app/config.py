@@ -9,9 +9,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # Keys the app cannot run in production without (CLAUDE.md "Environment").
 REQUIRED_IN_PROD: tuple[str, ...] = (
     "database_url",
-    "r2_account_id",
-    "r2_access_key_id",
-    "r2_secret_access_key",
+    "s3_endpoint",
+    "s3_access_key_id",
+    "s3_secret_access_key",
     "anthropic_api_key",
 )
 # Extra keys needed only by the active chat channel.
@@ -34,11 +34,12 @@ class Settings(BaseSettings):
     database_url: SecretStr | None = None
     database_url_direct: SecretStr | None = None
 
-    # Cloudflare R2
-    r2_account_id: str = ""
-    r2_access_key_id: SecretStr | None = None
-    r2_secret_access_key: SecretStr | None = None
-    r2_bucket: str = "stockbook-media"
+    # File storage: any S3-compatible service. The demo uses Neon Object Storage.
+    s3_endpoint: str = ""
+    s3_region: str = "us-east-1"
+    s3_access_key_id: SecretStr | None = None
+    s3_secret_access_key: SecretStr | None = None
+    s3_bucket: str = "stockbook-media"
 
     # LLM
     anthropic_api_key: SecretStr | None = None
@@ -66,11 +67,11 @@ class Settings(BaseSettings):
     demo_staff_phone: str = ""
 
     @property
-    def r2_configured(self) -> bool:
+    def storage_configured(self) -> bool:
         return bool(
-            self.r2_account_id
-            and _secret(self.r2_access_key_id)
-            and _secret(self.r2_secret_access_key)
+            self.s3_endpoint
+            and _secret(self.s3_access_key_id)
+            and _secret(self.s3_secret_access_key)
         )
 
     def missing_required(self) -> list[str]:

@@ -45,9 +45,9 @@ def test_prod_telegram_runs_without_whatsapp_keys() -> None:
         app_env="prod",
         channel="telegram",
         database_url="postgresql://u:p@h/db",
-        r2_account_id="a",
-        r2_access_key_id="k",
-        r2_secret_access_key="s",
+        s3_endpoint="https://storage.example.test",
+        s3_access_key_id="k",
+        s3_secret_access_key="s",
         anthropic_api_key="x",
         telegram_bot_token="123:t",
     )
