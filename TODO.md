@@ -14,8 +14,8 @@ statement upload + restock voice note + shelf photo + cash count -> leakage aler
 - Numbers come from Python and Postgres. The LLM never does arithmetic that ends up in a report.
 - Every AI-extracted row stores `confidence` and `source_ref` (the file or message it came from).
 - Alerts describe gaps by time window and product category. They never name or accuse a person.
-- WhatsApp is the main interface. The web dashboard is read-only for the demo.
-- Telegram is a fallback channel if Meta WhatsApp verification is slow. Build the bot logic channel-agnostic.
+- **The demo runs on Telegram** (decided 2026-12-12: Meta's business profile checks blocked the WhatsApp number). WhatsApp stays the product's main channel in the pitch; its adapter is built, tested and parked behind `CHANNEL=whatsapp`. The web dashboard is read-only for the demo.
+- Bot logic is channel-agnostic, so switching back to WhatsApp is a config change.
 - Keep scope tight. If it isn't in the demo script, it goes in "Post-hackathon".
 
 ---
@@ -24,7 +24,7 @@ statement upload + restock voice note + shelf photo + cash count -> leakage aler
 
 | Layer | Choice |
 | --- | --- |
-| Chat channel | WhatsApp Cloud API (Meta). Telegram Bot API as fallback |
+| Chat channel | Telegram Bot API for the demo (polling). WhatsApp Cloud API built and parked |
 | Backend | Python 3.12, FastAPI, Uvicorn, Pydantic v2 |
 | Database | Neon Postgres, free plan, created via the Vercel Marketplace (was Supabase) |
 | File storage | Cloudflare R2 bucket `stockbook-media`, S3 API via boto3 (was Supabase Storage) |
@@ -307,9 +307,9 @@ WA_APP_SECRET=              # for X-Hub-Signature-256 verification
 WA_GRAPH_VERSION=v23.0
 WA_ALERT_TEMPLATE=          # approved utility template for alerts outside 24h
 
-# Telegram fallback
+# Telegram (demo channel)
 TELEGRAM_BOT_TOKEN=
-CHANNEL=whatsapp            # whatsapp | telegram
+CHANNEL=telegram            # telegram (demo) | whatsapp (parked)
 
 # Demo
 DEMO_SHOP_PHONE=
@@ -322,9 +322,9 @@ DEMO_STAFF_PHONE=
 
 ### Phase 0: Setup (half a day)
 
-- [ ] Start Meta Business verification and create the WhatsApp Cloud API app on day one (approval can be slow)
-- [ ] Add your own number as a test recipient on the Meta test number
-- [ ] Create Telegram bot with BotFather as fallback
+- [ ] Start Meta Business verification and create the WhatsApp Cloud API app on day one (approval can be slow) — **parked 2026-12-12, demo uses Telegram; app + business "Stock Keeper" exist, profile incomplete**
+- [ ] Add your own number as a test recipient on the Meta test number — **parked**
+- [ ] Create Telegram bot with BotFather (now the demo channel)
 - [ ] Create Neon Postgres (Vercel → Storage → Neon, free plan) and Cloudflare R2 bucket `stockbook-media` + API token
 - [ ] Get Anthropic and OpenAI API keys, set spend limits
 - [x] Init repo with the layout above, `CLAUDE.md`, `TODO.md`, `.env.example` (`dashboard/` and `demo/` come in Phase 4)

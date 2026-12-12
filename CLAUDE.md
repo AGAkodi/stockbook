@@ -27,7 +27,7 @@ This is a solo hackathon build. The goal is a working end-to-end demo, not a pro
 - LLM: Anthropic API. `MODEL_SMART` (`claude-sonnet-5-5`) for statement parsing, vision and summaries. `MODEL_FAST` (`claude-haiku-5-5`) for chat, classification and voice-note parsing
 - Speech to text: OpenAI Whisper API, or local faster-whisper when `WHISPER_MODE=local`
 - Parsing: pdfplumber, pandas, openpyxl, rapidfuzz for item matching
-- Channels: WhatsApp Cloud API (primary), Telegram Bot API (fallback)
+- Channels: **Telegram Bot API runs the demo** (decided 2026-12-12: Meta business profile checks blocked WhatsApp). WhatsApp Cloud API adapter is built and tested but parked; switch with `CHANNEL=whatsapp`
 - Dashboard: Next.js 15 App Router, TypeScript, Tailwind, shadcn/ui, Recharts, read-only from Neon (hard-coded demo login)
 - Tests: pytest, pytest-asyncio, httpx
 
@@ -90,7 +90,7 @@ uvicorn app.main:app --reload --port 8000
 
 ## Environment
 
-Copy `.env.example` to `.env`. Required keys: `DATABASE_URL`, `DATABASE_URL_DIRECT`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `WA_PHONE_NUMBER_ID`, `WA_ACCESS_TOKEN`, `WA_VERIFY_TOKEN`, `WA_APP_SECRET`, `TELEGRAM_BOT_TOKEN`, `CHANNEL`. Never commit `.env` or real statements. Never log full statement contents or access tokens.
+Copy `.env.example` to `.env`. Required keys: `DATABASE_URL`, `DATABASE_URL_DIRECT`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `CHANNEL`, plus the active channel's keys: `TELEGRAM_BOT_TOKEN` (telegram) or `WA_PHONE_NUMBER_ID`, `WA_ACCESS_TOKEN`, `WA_VERIFY_TOKEN`, `WA_APP_SECRET` (whatsapp). Never commit `.env` or real statements. Never log full statement contents or access tokens.
 
 ## Domain rules
 

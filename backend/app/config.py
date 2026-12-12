@@ -13,11 +13,12 @@ REQUIRED_IN_PROD: tuple[str, ...] = (
     "r2_access_key_id",
     "r2_secret_access_key",
     "anthropic_api_key",
-    "wa_phone_number_id",
-    "wa_access_token",
-    "wa_verify_token",
-    "wa_app_secret",
 )
+# Extra keys needed only by the active chat channel.
+REQUIRED_BY_CHANNEL: dict[str, tuple[str, ...]] = {
+    "telegram": ("telegram_bot_token",),
+    "whatsapp": ("wa_phone_number_id", "wa_access_token", "wa_verify_token", "wa_app_secret"),
+}
 
 
 def _secret(value: SecretStr | None) -> str:
@@ -58,7 +59,7 @@ class Settings(BaseSettings):
 
     # Telegram
     telegram_bot_token: SecretStr | None = None
-    channel: Literal["whatsapp", "telegram"] = "whatsapp"
+    channel: Literal["whatsapp", "telegram"] = "telegram"  # demo runs on Telegram
 
     # Demo
     demo_shop_phone: str = ""
@@ -75,7 +76,7 @@ class Settings(BaseSettings):
     def missing_required(self) -> list[str]:
         """Names of production-required settings that are empty."""
         missing = []
-        for name in REQUIRED_IN_PROD:
+        for name in REQUIRED_IN_PROD + REQUIRED_BY_CHANNEL[self.channel]:
             value = getattr(self, name)
             if isinstance(value, SecretStr) or value is None:
                 value = _secret(value)

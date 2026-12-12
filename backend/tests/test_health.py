@@ -14,10 +14,10 @@ async def test_health_returns_ok() -> None:
 
 
 def test_settings_load_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("CHANNEL", "telegram")
+    monkeypatch.setenv("CHANNEL", "whatsapp")
     monkeypatch.setenv("WA_APP_SECRET", "test-secret")
     s = Settings(_env_file=None)
-    assert s.channel == "telegram"
+    assert s.channel == "whatsapp"
     assert s.wa_app_secret is not None
     assert s.wa_app_secret.get_secret_value() == "test-secret"
     assert "test-secret" not in repr(s)  # secrets never print
@@ -26,6 +26,32 @@ def test_settings_load_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_missing_required_lists_names() -> None:
     s = Settings(_env_file=None, app_env="dev")
     assert "ANTHROPIC_API_KEY" in s.missing_required()
+
+
+def test_default_channel_is_telegram() -> None:
+    assert Settings(_env_file=None).channel == "telegram"
+
+
+def test_required_keys_follow_channel() -> None:
+    tg = Settings(_env_file=None, channel="telegram").missing_required()
+    wa = Settings(_env_file=None, channel="whatsapp").missing_required()
+    assert "TELEGRAM_BOT_TOKEN" in tg and "WA_ACCESS_TOKEN" not in tg
+    assert "WA_ACCESS_TOKEN" in wa and "TELEGRAM_BOT_TOKEN" not in wa
+
+
+def test_prod_telegram_runs_without_whatsapp_keys() -> None:
+    s = Settings(
+        _env_file=None,
+        app_env="prod",
+        channel="telegram",
+        database_url="postgresql://u:p@h/db",
+        r2_account_id="a",
+        r2_access_key_id="k",
+        r2_secret_access_key="s",
+        anthropic_api_key="x",
+        telegram_bot_token="123:t",
+    )
+    assert s.missing_required() == []
 
 
 def test_prod_refuses_missing_keys() -> None:
