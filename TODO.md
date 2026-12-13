@@ -276,7 +276,7 @@ create table pending_replies (            -- added 2026-12-12 (migration 0002): 
   id uuid primary key default gen_random_uuid(),
   shop_id uuid references shops(id) on delete cascade,
   staff_id uuid not null unique references staff(id) on delete cascade,
-  kind text not null,                     -- restock_confirm | new_item | shelf_review
+  kind text not null,                     -- restock_confirm | new_item | shelf_review | money_check
   payload jsonb not null default '{}',    -- event ids, items waiting for a price
   created_at timestamptz default now()
 );
@@ -365,13 +365,13 @@ DEMO_STAFF_PHONE=
 
 **Statements**
 - [ ] Collect real sample exports: Moniepoint, OPay, one bank (GTBank or Access). Redact names. Put in `tests/fixtures/`
-- [ ] `statement_rules.py`: one parser per known layout -> list of `MoneyEvent` dicts
-- [ ] `statement_llm.py`: fallback for unknown layouts and screenshots. Send PDF text or image to `MODEL_SMART` with a strict JSON schema (date, time, amount, direction, counterparty, narration, channel)
-- [ ] `totals_check.py`: compare parsed credits/debits to statement totals (or opening/closing balance). If mismatch > 0.5%, reply asking for a clearer file
-- [ ] Transaction classifier (`MODEL_FAST`): label each event sale | personal | supplier | loan | refund | expense | withdrawal | unknown with confidence
-- [ ] Rule shortcuts before LLM: POS card payments -> sale; transfers to known supplier names -> supplier
-- [ ] Dedupe on insert (unique constraint)
-- [ ] Reply summary: "Got your OPay statement: 214 transactions, ₦1,204,500 in, ₦640,000 out. 6 need your check." + quick-reply list of uncertain ones
+- [ ] `statement_rules.py`: one parser per known layout (registry in place, **empty until real exports arrive**) -> list of `MoneyEvent` dicts
+- [x] `statement_llm.py`: fallback for unknown layouts and screenshots. Send PDF text or image to `MODEL_SMART` with a strict JSON schema (date, time, amount, direction, counterparty, narration, channel)
+- [x] `totals_check.py`: compare parsed credits/debits to statement totals (or opening/closing balance). If mismatch > 0.5%, reply asking for a clearer file
+- [x] Transaction classifier (`MODEL_FAST`): label each event sale | personal | supplier | loan | refund | expense | withdrawal | unknown with confidence
+- [ ] Rule shortcuts before LLM: POS card payments -> sale; transfers to known supplier names -> supplier (POS/charges/ATM/reversal rules done; **supplier names needed from the owner**)
+- [x] Dedupe on insert (unique constraint)
+- [x] Reply summary: "Got your OPay statement: 214 transactions, ₦1,204,500 in, ₦640,000 out. 6 need your check." + quick-reply list of uncertain ones
 
 **Restocks**
 - [x] `speech.py`: transcribe voice note (Whisper). Pass a prompt with item names and aliases to improve accuracy

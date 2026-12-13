@@ -30,6 +30,19 @@ _RETRYABLE = (
 )
 
 
+MAX_WAIT_S = 60.0
+
+
+def _wait_for(exc: Exception, fallback: float) -> float:
+    """Seconds to wait before retrying: the API's retry-after if it gave one."""
+    response = getattr(exc, "response", None)
+    header = response.headers.get("retry-after") if response is not None else None
+    try:
+        return min(float(header), MAX_WAIT_S) if header else fallback
+    except ValueError:
+        return fallback
+
+
 class LLMError(RuntimeError):
     """The model gave no usable answer after retries. Callers fall back to a template."""
 
@@ -101,8 +114,9 @@ class LLMClient:
             except _RETRYABLE as exc:
                 if attempt == self.max_attempts:
                     raise LLMError(f"model call failed after {attempt} tries") from exc
-                log.warning("LLM call failed (%s), retrying in %.0fs", type(exc).__name__, delay)
-                await asyncio.sleep(delay)
+                wait = _wait_for(exc, delay)
+                log.warning("LLM call failed (%s), retrying in %.0fs", type(exc).__name__, wait)
+                await asyncio.sleep(wait)
                 delay *= 2
             except openai.APIError as exc:
                 raise LLMError(f"model call rejected: {type(exc).__name__}") from exc
@@ -187,7 +201,7 @@ class LLMClient:
             except _RETRYABLE as exc:
                 if attempt == self.max_attempts:
                     raise LLMError("transcription failed after retries") from exc
-                await asyncio.sleep(delay)
+                await asyncio.sleep(_wait_for(exc, delay))
                 delay *= 2
             except openai.APIError as exc:
                 raise LLMError(f"transcription rejected: {type(exc).__name__}") from exc

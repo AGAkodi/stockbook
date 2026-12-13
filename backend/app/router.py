@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.channels.base import IncomingMessage
 from app.fmt import local_today
-from app.handlers import cash, restocks, shelf
+from app.handlers import cash, restocks, shelf, statements
 from app.identity import Member
 from app.llm.client import LLMClient, LLMError, get_llm
 from app.llm.prompts import RESTOCK_INTENT
@@ -92,9 +92,6 @@ def echo_reply(msg: IncomingMessage) -> str:
 
 
 WORKING = "Working on it..."
-STATEMENTS_SOON = (
-    "Got your statement file. Reading statements is coming soon: I'll tell you when it's ready."
-)
 QUESTIONS_SOON = (
     "I can log restocks, shelf counts and your daily cash now. "
     "Answering questions like that is coming soon."
@@ -166,7 +163,8 @@ async def _route(ctx: Ctx) -> str:
         case Route.PHOTO:
             return await _photo(ctx)
         case Route.STATEMENT_PDF | Route.STATEMENT_CSV | Route.STATEMENT_SHEET:
-            return STATEMENTS_SOON
+            await ctx.say(WORKING)
+            return await _statement(ctx, ctx.msg.media_mime or "")
         case _:
             return echo_reply(ctx.msg)
 
@@ -180,6 +178,8 @@ async def _answer_pending(ctx: Ctx, text: str) -> str | None:
         return await restocks.answer_confirm(ctx.session, ctx.staff_id, payload, text)
     if pending.kind == "new_item":
         return await restocks.answer_new_item(ctx.session, ctx.shop_id, ctx.staff_id, payload, text)
+    if pending.kind == "money_check":
+        return await statements.answer_money_check(ctx.session, ctx.staff_id, payload, text)
     if pending.kind == "shelf_review":
         items = await restocks.load_items(ctx.session, ctx.shop_id)
         return await shelf.answer_shelf_review(ctx.session, ctx.staff_id, payload, text, items)
@@ -209,6 +209,19 @@ async def _text(ctx: Ctx, text: str) -> str:
     return HELP
 
 
+async def _statement(ctx: Ctx, mime: str) -> str:
+    return await statements.handle_statement(
+        ctx.session,
+        ctx.llm,
+        ctx.shop_id,
+        ctx.staff_id,
+        ctx.msg.media_bytes or b"",
+        mime,
+        ctx.msg.media_filename or "",
+        ctx.source_ref,
+    )
+
+
 async def _photo(ctx: Ctx) -> str:
     await ctx.say(WORKING)
     items = await restocks.load_items(ctx.session, ctx.shop_id)
@@ -232,7 +245,7 @@ async def _photo(ctx: Ctx) -> str:
             confidence=0.85,
         )
     if reading.photo_kind == "statement":
-        return STATEMENTS_SOON
+        return await _statement(ctx, "image/jpeg")
     return "I couldn't see a shelf or a receipt in that photo. " + HELP
 
 

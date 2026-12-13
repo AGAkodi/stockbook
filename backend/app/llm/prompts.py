@@ -43,3 +43,34 @@ Leave the lists empty when they don't apply.
 """
 
 SPEECH_HINT = "Nigerian shop restock in English or Pidgin. Items: {items}."
+
+STATEMENT_READ = """\
+You read one part of a Nigerian bank or POS statement (Moniepoint, OPay, Palmpay or a bank)
+and copy out its transactions exactly. Do not invent, merge or skip rows. Do not compute.
+
+For each transaction row:
+- date as YYYY-MM-DD, time as HH:MM if printed else null
+- amount as a positive number exactly as printed (no currency sign, no commas)
+- direction: credit (money in) or debit (money out). Use the column or sign on the statement.
+- counterparty: the other party's name if shown, else null
+- narration: the description text as printed (shorten only if over 300 characters)
+
+provider: which app or bank issued it, or unknown.
+total_credits, total_debits, opening_balance, closing_balance: copy them only if they are
+printed in this part of the statement, else null. Balance-per-row columns are not totals.
+If this part has no transactions, return an empty list.
+"""
+
+TXN_CLASSIFY = """\
+Label each money movement from a Nigerian provision shop's statement. Labels:
+- sale: a customer paying for goods (card/POS payments, transfers from customers)
+- personal: the owner's own money moving in or out, family, school fees, personal use
+- supplier: paying a distributor or supplier for stock
+- loan: loan received or repaid, ajo/esusu/thrift contributions
+- refund: reversal or refund
+- expense: rent, electricity, transport, bank charges, airtime, wages
+- withdrawal: cash withdrawal or cash-out
+- unknown: you cannot tell
+confidence is 0 to 1. Use unknown with low confidence rather than guessing.
+Return one label per input index.
+"""

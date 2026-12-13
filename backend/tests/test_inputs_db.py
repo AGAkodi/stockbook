@@ -251,7 +251,7 @@ async def test_question_gets_coming_soon_and_statement_file_is_acknowledged(sess
     sent = await send(
         session, object(), kind="document", media_bytes=b"%PDF", media_mime="application/pdf"
     )
-    assert "statement" in sent[0].lower()
+    assert sent[0] == "Working on it..." and "couldn't read any text" in sent[1]
 
 
 async def test_model_failure_gives_a_friendly_retry(session) -> None:
@@ -288,3 +288,92 @@ def _jpeg() -> bytes:  # a blank mock photo
 
 
 PHOTO = {"kind": "image", "media_bytes": _jpeg(), "media_mime": "image/jpeg"}
+
+
+# --- Statements (all rows are MOCK data) -------------------------------------------------
+
+MOCK_CSV = b"Date,Narration,Credit,Debit\n2026-12-10,mock rows for tests only,,\n" * 3
+
+
+def _page(**totals) -> Any:
+    from app.schemas import StatementPage, StatementTxn
+
+    def t(amount, direction, narration, counterparty=None):
+        return StatementTxn(
+            date="2026-12-10",
+            time="10:00",
+            amount=amount,
+            direction=direction,
+            narration=narration,
+            counterparty=counterparty,
+        )
+
+    return StatementPage(
+        provider="opay",
+        transactions=[
+            t(2500, "credit", "POS PURCHASE"),
+            t(5000, "credit", "Transfer", "MOCK CUSTOMER"),
+            t(25000, "credit", "Transfer", "MOCK PERSON"),
+            t(50, "debit", "SMS ALERT CHARGES"),
+        ],
+        **({"total_credits": 32500, "total_debits": 50} | totals),
+    )
+
+
+def _labels() -> Any:
+    from app.schemas import TxnLabel, TxnLabels
+
+    return TxnLabels(
+        labels=[
+            TxnLabel(index=1, label="sale", confidence=0.9),
+            TxnLabel(index=2, label="unknown", confidence=0.2),
+        ]
+    )
+
+
+STATEMENT = {
+    "kind": "document",
+    "media_bytes": MOCK_CSV,
+    "media_mime": "text/csv",
+    "media_filename": "mock.csv",
+}
+
+
+async def test_statement_saved_classified_and_deduped(session) -> None:
+    from app.models import MoneyEvent
+
+    await seed(session, OWNER, STAFF)
+    sent = await send(session, FakeLLM(_page(), _labels()), **STATEMENT)
+    assert sent[0] == "Working on it..."
+    assert sent[1].startswith(
+        "Got your OPay statement: 4 transactions, ₦32,500 in, ₦50 out.\n1 need your check:\n"
+        "1. Thu 10 Dec, ₦25,000 in from MOCK PERSON (not sure)"
+    )
+    rows = (await session.execute(select(MoneyEvent).order_by(MoneyEvent.amount))).scalars().all()
+    assert [(r.amount, r.class_, r.channel) for r in rows] == [
+        (Decimal("50.00"), "expense", "opay"),
+        (Decimal("2500.00"), "sale", "opay"),
+        (Decimal("5000.00"), "sale", "opay"),
+        (Decimal("25000.00"), "unknown", "opay"),
+    ]
+    assert all(r.source_ref.startswith("s3://test/") for r in rows)
+
+    sent = await send(session, object(), kind="text", text="1 personal")
+    assert sent == ["Saved 1 label. All checked, thank you!"]
+    person = rows[-1]
+    await session.refresh(person)
+    assert (person.class_, person.confirmed, person.confidence) == ("personal", True, 1.0)
+
+    sent = await send(session, FakeLLM(_page(), _labels()), **STATEMENT)  # same file again
+    assert "4 were already saved from an earlier upload." in sent[1]
+    assert "need your check" not in sent[1]
+    assert await session.scalar(select(func.count()).select_from(MoneyEvent)) == 4
+
+
+async def test_statement_that_does_not_add_up_is_not_saved(session) -> None:
+    from app.models import MoneyEvent
+
+    await seed(session, OWNER, STAFF)
+    sent = await send(session, FakeLLM(_page(total_credits=40000)), **STATEMENT)
+    assert "don't add up" in sent[1] and "haven't saved anything" in sent[1]
+    assert await session.scalar(select(func.count()).select_from(MoneyEvent)) == 0

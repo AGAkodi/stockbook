@@ -206,7 +206,9 @@ class PendingReply(Base):
     staff_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("staff.id", ondelete="CASCADE"), nullable=False, unique=True
     )
-    kind: Mapped[str] = mapped_column(Text, nullable=False)  # restock_confirm|new_item|shelf_review
+    kind: Mapped[str] = mapped_column(
+        Text, nullable=False
+    )  # restock_confirm|new_item|shelf_review|money_check
     payload: Mapped[Any] = mapped_column(
         JSONB, nullable=False, server_default=text("'{}'::jsonb"), default=dict
     )
