@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "StockBook",
+  title: "StockBook, the stock keeper for Nigerian shops",
   description: "Stock and money gap dashboard",
 };
 

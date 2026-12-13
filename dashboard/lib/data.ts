@@ -203,3 +203,26 @@ export async function getTimeline(shopId: string, limit = 40): Promise<TimelineE
   ];
   return entries.sort((a, b) => +new Date(b.ts) - +new Date(a.ts)).slice(0, limit);
 }
+
+export type GapPeriod = {
+  period_start: string; period_end: string; leakage: string; band: string;
+  top_categories: string[];
+};
+
+/** The biggest gap in the last 7 days, with its top two categories (same rule as reports.py). */
+export async function getBiggestGap(shopId: string): Promise<GapPeriod | null> {
+  const sql = db();
+  const rows = await sql`
+    select period_start, period_end, leakage::text, band::text,
+      coalesce((
+        select array_agg(key order by value::numeric desc)
+        from (
+          select key, value from jsonb_each_text(r.by_category)
+          where value::numeric > 0 order by value::numeric desc limit 2
+        ) c
+      ), '{}') as top_categories
+    from reconciliations r
+    where shop_id = ${shopId} and status = 'gap' and period_end > now() - interval '7 days'
+    order by leakage desc limit 1`;
+  return (rows[0] as GapPeriod) ?? null;
+}

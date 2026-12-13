@@ -1,161 +1,397 @@
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from "@/components/ui/table";
-import { BarsChart, type ChartBar } from "@/components/charts";
-import {
-  getGapCategories, getHeadline, getLeakageByPeriod, getShop, getStock, getTimeline,
-} from "@/lib/data";
-import { dayLabel, naira, qty, timeLabel, windowLabel } from "@/lib/format";
+import Image from "next/image";
+import Link from "next/link";
+import { ArrowRight, ArrowUpRight, Mic, Camera, FileText } from "lucide-react";
+
+import { alertText } from "@/lib/alert";
+import { getBiggestGap, getHeadline, getShop, getStock } from "@/lib/data";
+import { naira, qty } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
-const LOW_DAYS = 3;
-const KIND_LABEL = { restock: "Restock", count: "Count", cash: "Cash", statement: "Money in" };
+// Free Unsplash photos (unsplash.com/license), served from Unsplash's CDN.
+const PHOTO = (id: string, w: number) => `https://images.unsplash.com/${id}?w=${w}&q=75&auto=format`;
+const HERO = "photo-1777065851469-71aef898a26f"; // open market under umbrellas
+const SHOPKEEPER = "photo-1761370571806-886404629697"; // man in a provisions shop
+const DRINKS = "photo-1682989356919-cf820b8560c7"; // shelf of bottled drinks
+const TRADER = "photo-1575303093127-18b3c4ef8c41"; // trader at a tomato stall
+const KIOSK = "photo-1678636148871-f23df4fabbe5"; // kiosk shelf with bottles
 
-export default async function Dashboard() {
-  const shop = await getShop();
-  if (!shop) {
-    return <main className="p-6 text-sm">No shop yet. Run the seed script first.</main>;
+async function load() {
+  try {
+    const shop = await getShop();
+    if (!shop) return null;
+    const [headline, gap, stock] = await Promise.all([
+      getHeadline(shop.id), getBiggestGap(shop.id), getStock(shop.id),
+    ]);
+    const low = stock.filter((s) => s.days_left !== null && Number(s.days_left) <= 3).slice(0, 3);
+    return { shop, headline, gap, low };
+  } catch {
+    return null;
   }
-  const [h, periods, categories, stock, timeline] = await Promise.all([
-    getHeadline(shop.id), getLeakageByPeriod(shop.id), getGapCategories(shop.id),
-    getStock(shop.id), getTimeline(shop.id),
-  ]);
+}
 
-  const byDay: ChartBar[] = periods.map((p) => {
-    const v = Number(p.leakage);
-    return {
-      label: dayLabel(p.period_end).split(" ")[0],
-      value: p.status === "check_data" ? Math.abs(v) : Math.max(v, 0),
-      display: p.status === "check_data" ? `Data needs checking (${naira(Math.abs(v))})`
-        : naira(Math.max(v, 0)),
-      tone: p.status === "gap" ? "gap" : p.status === "check_data" ? "check" : "ok",
-    };
-  });
-  const byCategory: ChartBar[] = categories.map((c) => ({
-    label: c.category, value: Number(c.value), display: naira(c.value), tone: "gap",
-  }));
-  const gap = Number(h.gap);
-
+export default async function Landing() {
+  const data = await load();
   return (
-    <main className="mx-auto max-w-6xl space-y-4 p-4 sm:p-6">
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-semibold sm:text-2xl">{shop.name}</h1>
-          <p className="text-sm text-muted-foreground">StockBook, last 7 days</p>
+    <div className="bg-paper text-ink">
+      <Hero />
+      <Statement data={data} />
+      <HowItWorks />
+      <Week data={data} />
+      <Ask data={data} />
+      <Principles />
+      <Footer />
+    </div>
+  );
+}
+
+function Nav() {
+  return (
+    <nav className="relative z-10 mx-auto grid h-16 w-full max-w-[1440px] grid-cols-[1fr_auto] items-center gap-6 px-6 text-white sm:px-8 lg:grid-cols-[1fr_auto_1fr]">
+      <Link href="/" className="flex items-center gap-2 text-[17px] font-medium">
+        <span aria-hidden className="grid size-6 place-items-center rounded-[6px] bg-white text-[13px] font-semibold text-ink">
+          ₦
+        </span>
+        StockBook
+      </Link>
+      <div className="hidden items-center gap-8 text-[14px] text-white/80 lg:flex">
+        <a href="#how" className="transition-colors hover:text-white">How it works</a>
+        <a href="#week" className="transition-colors hover:text-white">This week</a>
+        <a href="#ask" className="transition-colors hover:text-white">Ask StockBook</a>
+      </div>
+      <div className="flex items-center justify-end gap-5 text-[14px]">
+        <Link href="/login" className="hidden text-white/80 transition-colors hover:text-white sm:inline">
+          Sign in
+        </Link>
+        <Link
+          href="/dashboard"
+          className="rounded-[8px] bg-white px-4 py-2 font-medium text-ink transition-colors hover:bg-paper"
+        >
+          Open dashboard
+        </Link>
+      </div>
+    </nav>
+  );
+}
+
+function Hero() {
+  const facts = [
+    ["Staff send", "Shelf photo, cash count, voice note"],
+    ["Owner gets", "One alert when money is missing"],
+    ["Money from", "Moniepoint, OPay, Palmpay, banks"],
+    ["Runs on", "WhatsApp or Telegram"],
+  ];
+  return (
+    <header className="relative isolate flex min-h-[100dvh] flex-col overflow-hidden bg-ink">
+      <Image
+        src={PHOTO(HERO, 2400)} alt="An open market under sun umbrellas, traders and shoppers between the stalls"
+        fill priority sizes="100vw" className="-z-10 object-cover object-[50%_60%]"
+      />
+      {/* Neutral shade so white type reads; no color wash. */}
+      <div className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgba(15,13,10,0.62)_0%,rgba(15,13,10,0.42)_45%,rgba(15,13,10,0.3)_68%,rgba(15,13,10,0.72)_100%)]" />
+      <Nav />
+
+      <div className="rise-in mx-auto flex w-full max-w-[1440px] flex-1 flex-col items-center px-6 pt-20 text-center text-white sm:px-8 sm:pt-24">
+        <h1 className="text-[clamp(64px,15vw,212px)] font-medium leading-[0.9] tracking-[-0.045em]">
+          StockBook
+        </h1>
+        <p className="mt-6 max-w-[34rem] text-[17px] leading-[28px] text-white sm:text-[19px] sm:leading-[30px]">
+          Know what left your shop, and whether the money came with it. Your staff send photos and
+          voice notes on WhatsApp. You get the naira gap
+        </p>
+      </div>
+
+      {/* Docked bar, as in the reference: four facts and one action. */}
+      <div className="mx-auto w-full max-w-[1440px] px-0 sm:px-8">
+        <div className="grid grid-cols-2 border-t border-white/15 bg-[rgba(20,17,13,0.55)] text-white backdrop-blur-[2px] sm:rounded-t-[16px] md:grid-cols-[repeat(4,1fr)_220px]">
+          {facts.map(([k, v]) => (
+            <div key={k} className="border-b border-r border-white/12 px-5 py-4 md:border-b-0">
+              <p className="text-[12px] leading-4 text-white/60">{k}</p>
+              <p className="mt-1 text-[14px] leading-5 text-white/90">{v}</p>
+            </div>
+          ))}
+          <Link
+            href="/dashboard"
+            className="col-span-2 flex items-center justify-center gap-2 bg-paper-card px-5 py-5 text-[15px] font-medium text-ink transition-colors hover:bg-white md:col-span-1 md:rounded-tr-[16px]"
+          >
+            See the demo shop <ArrowRight className="size-4" strokeWidth={1.5} />
+          </Link>
         </div>
-        {shop.demo && <Badge variant="secondary">Demo data</Badge>}
-      </header>
+      </div>
+    </header>
+  );
+}
 
-      <Card>
-        <CardContent className="grid gap-4 pt-6 sm:grid-cols-[1.4fr_1fr]">
-          <div>
-            <p className="text-sm text-muted-foreground">Stock that left with no matching money</p>
-            <p className={`text-4xl font-bold tracking-tight sm:text-5xl ${gap > 0 ? "text-red-600" : "text-green-700"}`}>
-              {naira(h.gap)}
-            </p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              give or take {naira(h.band)} · {h.periods} stock check{h.periods === 1 ? "" : "s"}
-            </p>
-            {h.latest_gap_start && h.latest_gap_end && (
-              <p className="mt-3 text-sm">
-                Biggest gap: <span className="font-medium">{windowLabel(h.latest_gap_start, h.latest_gap_end)}</span>
-              </p>
-            )}
+type Data = Awaited<ReturnType<typeof load>>;
+
+const weekday = (d: string) =>
+  new Date(d).toLocaleDateString("en-GB", { weekday: "short", timeZone: "Africa/Lagos" });
+
+function Statement({ data }: { data: Data }) {
+  return (
+    <section className="mx-auto max-w-[1440px] px-6 py-24 sm:px-8 sm:py-32">
+      <div className="flex flex-wrap items-center justify-center gap-3 text-[13px] text-ink-2">
+        <span className="rounded-full border border-ink/10 bg-paper-card px-3 py-1">
+          {data?.shop.name ?? "Mama Ngozi Provisions, Minna"}
+        </span>
+        <span className="rounded-full border border-ink/10 bg-paper-card px-3 py-1">English and Pidgin</span>
+      </div>
+
+      <h2 className="mx-auto mt-10 max-w-[56rem] text-[clamp(40px,6.4vw,84px)] font-normal leading-[1.02] tracking-[-0.035em]">
+        <span className="block sm:pl-[8%]">StockBook means</span>
+        <span className="block text-right sm:pr-[4%]">knowing where it went</span>
+      </h2>
+
+      {data?.gap ? (
+        <div className="mx-auto mt-16 max-w-[34rem]">
+          <p className="mb-3 text-center text-[13px] text-ink-3">The alert the owner gets, from this week at the demo shop</p>
+          <div className="rounded-[16px] border border-ink/8 bg-paper-card p-2 shadow-[0_8px_24px_rgba(31,27,22,0.06)]">
+            <div className="flex items-center gap-3 rounded-[10px] bg-paper-raised px-4 py-3">
+              <span className="grid size-8 place-items-center rounded-full bg-ink text-[13px] font-medium text-white">₦</span>
+              <div className="leading-tight">
+                <p className="text-[14px] font-medium">StockBook</p>
+                <p className="text-[12px] text-ink-3">to the shop owner</p>
+              </div>
+            </div>
+            <p className="px-4 pb-4 pt-4 text-[15px] leading-[24px] text-ink">{alertText(data.gap)}</p>
+            <div className="flex items-end justify-between border-t border-ink/8 px-4 pb-2 pt-3">
+              <span className="text-[12px] text-ink-3">Gap this week</span>
+              <span className="ledger-total font-mono text-[22px] font-medium tabular-nums text-gap">
+                {naira(data.headline.gap)}
+              </span>
+            </div>
           </div>
-          <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-1">
-            <div><dt className="text-muted-foreground">Expected sales</dt><dd className="font-medium">{naira(h.expected)}</dd></div>
-            <div><dt className="text-muted-foreground">Money recorded (sales + cash)</dt><dd className="font-medium">{naira(h.recorded)}</dd></div>
-            {h.missing_cash_days > 0 && (
-              <div className="col-span-2 text-amber-700 sm:col-span-1">
-                {h.missing_cash_days} day{h.missing_cash_days === 1 ? "" : "s"} with no cash count, so the figure is less certain.
-              </div>
-            )}
-            {h.checks > 0 && (
-              <div className="col-span-2 text-amber-700 sm:col-span-1">
-                {h.checks} check{h.checks === 1 ? "" : "s"} had numbers that need checking.
-              </div>
-            )}
-          </dl>
-        </CardContent>
-      </Card>
+        </div>
+      ) : null}
+    </section>
+  );
+}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader><CardTitle className="text-base">Gap by day</CardTitle></CardHeader>
-          <CardContent><BarsChart data={byDay} /></CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">What moved in the gap window</CardTitle>
-            <p className="text-xs text-muted-foreground">
-              Money can&apos;t be tied to one product, so the gap isn&apos;t split by category. This shows the value of stock that left during the gap window, by category.
-            </p>
-          </CardHeader>
-          <CardContent><BarsChart data={byCategory} layout="horizontal" name="Stock value" /></CardContent>
-        </Card>
+function SectionTag({ n, children }: { n: string; children: React.ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-2 rounded-full border border-ink/10 bg-paper-card px-3 py-1 text-[12px] text-ink-2">
+      <span className="font-mono text-ink-3">{n}</span>
+      {children}
+    </span>
+  );
+}
+
+function HowItWorks() {
+  const cards = [
+    { id: SHOPKEEPER, icon: Camera, title: "Shelf count", body: "A photo at closing, read item by item", tall: true },
+    { id: KIOSK, icon: Mic, title: "Restock", body: "A voice note when goods arrive, confirmed with 1", tall: false },
+    { id: TRADER, icon: FileText, title: "Money in", body: "The POS or bank statement you already get", tall: false },
+  ];
+  return (
+    <section id="how" className="mx-auto max-w-[1440px] scroll-mt-8 px-6 pb-24 sm:px-8 sm:pb-32">
+      <div className="grid items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <div>
+          <SectionTag n="01">How it works</SectionTag>
+          <h3 className="mt-6 text-[36px] font-normal leading-[1.1] tracking-[-0.02em] sm:text-[44px]">
+            No new till.
+            <br />
+            No new habit
+          </h3>
+          <p className="mt-5 max-w-[26rem] text-[16px] leading-[26px] text-ink-2">
+            Staff keep selling the way they do. StockBook compares what left the shelf with the
+            money that came in, card, transfer and cash, and tells the owner when they don&apos;t match.
+          </p>
+          <Link
+            href="/dashboard"
+            className="mt-8 inline-flex h-11 items-center gap-2 rounded-[10px] bg-ink px-5 text-[15px] font-medium text-white transition-colors hover:bg-ink/90"
+          >
+            Open the dashboard
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:items-start">
+          {cards.map((c, i) => (
+            <figure key={c.title} className={i === 1 ? "sm:mt-24" : i === 2 ? "sm:mt-8" : ""}>
+              <div className={`relative overflow-hidden rounded-[16px] bg-paper-raised ${c.tall ? "aspect-[16/11] sm:aspect-[4/5]" : "aspect-[16/11] sm:aspect-[3/4]"}`}>
+                <Image src={PHOTO(c.id, 900)} alt="" fill sizes="(min-width: 1024px) 22vw, (min-width: 640px) 33vw, 100vw" className="object-cover" />
+                <span className="absolute bottom-3 left-3 inline-flex items-center gap-2 rounded-[8px] bg-[rgba(20,17,13,0.6)] px-3 py-1.5 text-[13px] text-white">
+                  <c.icon className="size-4" strokeWidth={1.5} /> {c.title}
+                </span>
+              </div>
+              <figcaption className="mt-3 text-[14px] leading-5 text-ink-2">{c.body}</figcaption>
+            </figure>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Week({ data }: { data: Data }) {
+  const h = data?.headline;
+  const gap = data?.gap;
+  const low = data?.low ?? [];
+  const cards = [
+    {
+      id: DRINKS,
+      title: "The gap",
+      sub: gap ? `${gap.top_categories.join(" and ") || "stock"}` : "No gap this week",
+      chip: gap ? naira(Math.abs(Number(gap.leakage))) : naira(0),
+      chipTone: gap ? "gap" : "ok",
+      meta: [
+        ["Window", gap ? `${weekday(gap.period_start)} to ${weekday(gap.period_end)}` : "None"],
+        ["Give or take", h ? naira(h.band) : "–"],
+        ["Staff named", "Never"],
+      ],
+    },
+    {
+      id: KIOSK,
+      title: "Running low",
+      sub: low.length ? `${low.length} item${low.length === 1 ? "" : "s"} under 3 days` : "Nothing under 3 days",
+      chip: low[0] ? `${qty(low[0].stock ?? 0)} left` : "Stocked",
+      chipTone: low[0] ? "warn" : "ok",
+      meta: low.slice(0, 3).map((s) => [s.name.split(" ").slice(0, 2).join(" "), `${qty(s.days_left ?? 0)} days`]),
+    },
+    {
+      id: SHOPKEEPER,
+      title: "Money in",
+      sub: "Card, transfer and cash",
+      chip: h ? naira(h.recorded) : "–",
+      chipTone: "neutral",
+      meta: [
+        ["Expected", h ? naira(h.expected) : "–"],
+        ["Checks", h ? String(h.periods) : "–"],
+        ["Cash missed", h ? `${h.missing_cash_days} days` : "–"],
+      ],
+    },
+  ];
+  const tone: Record<string, string> = {
+    gap: "bg-gap text-white", warn: "bg-[#f4ead6] text-[#7a5414]", ok: "bg-palm-soft text-palm", neutral: "bg-white text-ink",
+  };
+  return (
+    <section id="week" className="mx-auto max-w-[1440px] scroll-mt-8 px-6 pb-24 sm:px-8 sm:pb-32">
+      <SectionTag n="02">This week at the demo shop</SectionTag>
+      <div className="mt-6 flex flex-col justify-between gap-6 md:flex-row md:items-end">
+        <h3 className="text-[clamp(44px,7vw,88px)] font-normal leading-[0.98] tracking-[-0.04em]">Read the week</h3>
+        <p className="max-w-[22rem] text-[15px] leading-6 text-ink-2">
+          Seven days of shelf counts, restocks, cash counts and POS payments, reconciled every evening.
+        </p>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
-        <Card>
-          <CardHeader><CardTitle className="text-base">Stock</CardTitle></CardHeader>
-          <CardContent className="px-0 sm:px-6">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Item</TableHead>
-                  <TableHead className="text-right">In stock</TableHead>
-                  <TableHead className="text-right">Days left</TableHead>
-                  <TableHead className="hidden text-right sm:table-cell">Last count</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {stock.map((s) => {
-                  const low = s.days_left !== null && Number(s.days_left) <= LOW_DAYS;
-                  return (
-                    <TableRow key={s.name}>
-                      <TableCell className="max-w-[10rem] truncate sm:max-w-none">{s.name}</TableCell>
-                      <TableCell className="text-right">{s.stock === null ? "–" : qty(s.stock)}</TableCell>
-                      <TableCell className="text-right">
-                        {s.days_left === null ? "–" : low
-                          ? <Badge variant="destructive">{qty(s.days_left)}</Badge>
-                          : qty(s.days_left)}
-                      </TableCell>
-                      <TableCell className="hidden text-right text-muted-foreground sm:table-cell">
-                        {s.last_count ? `${dayLabel(s.last_count)} ${timeLabel(s.last_count)}` : "–"}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
+      {/* Docked summary row, standing in for the reference's search bar. */}
+      <div className="mt-10 grid grid-cols-2 gap-px overflow-hidden rounded-[14px] border border-ink/8 bg-ink/8 md:grid-cols-[repeat(4,1fr)_auto]">
+        {[
+          ["Shop", data?.shop.name ?? "–"],
+          ["Period", "Last 7 days"],
+          ["Expected sales", h ? naira(h.expected) : "–"],
+          ["Money recorded", h ? naira(h.recorded) : "–"],
+        ].map(([k, v]) => (
+          <div key={k} className="bg-paper-card px-5 py-4">
+            <p className="text-[13px] font-medium">{k}</p>
+            <p className="mt-1 truncate font-mono text-[13px] tabular-nums text-ink-2">{v}</p>
+          </div>
+        ))}
+        <div className="col-span-2 flex items-center bg-paper-card px-4 py-3 md:col-span-1">
+          <Link href="/dashboard" className="inline-flex h-10 w-full items-center justify-center rounded-[8px] bg-ink px-5 text-[14px] font-medium text-white transition-colors hover:bg-ink/90">
+            Open
+          </Link>
+        </div>
+      </div>
 
-        <Card>
-          <CardHeader><CardTitle className="text-base">Ledger timeline</CardTitle></CardHeader>
-          <CardContent>
-            <ol className="max-h-[28rem] space-y-3 overflow-y-auto pr-1">
-              {timeline.map((t, i) => (
-                <li key={i} className="flex gap-3 text-sm">
-                  <Badge variant="outline" className="h-fit w-20 justify-center">{KIND_LABEL[t.kind]}</Badge>
-                  <div className="min-w-0">
-                    <p className="font-medium">
-                      {t.title}
-                      {t.pending && <span className="ml-1 text-amber-700">(not confirmed)</span>}
-                    </p>
-                    <p className="text-muted-foreground">{t.detail}</p>
-                    <p className="text-xs text-muted-foreground">{dayLabel(t.ts)} {timeLabel(t.ts)}</p>
-                  </div>
-                </li>
+      <div className="mt-4 grid gap-4 md:grid-cols-3">
+        {cards.map((c) => (
+          <article key={c.title} className="rounded-[16px] border border-ink/8 bg-paper-card p-2">
+            <div className="flex items-start justify-between gap-3 px-3 pb-3 pt-2">
+              <div>
+                <p className="text-[15px] font-medium">{c.title}</p>
+                <p className="text-[13px] text-ink-3">{c.sub}</p>
+              </div>
+              <span className={`shrink-0 rounded-[6px] px-2 py-1 font-mono text-[12px] tabular-nums ${tone[c.chipTone]}`}>
+                {c.chip}
+              </span>
+            </div>
+            <div className="relative aspect-[16/10] overflow-hidden rounded-[10px] bg-paper-raised">
+              <Image src={PHOTO(c.id, 900)} alt="" fill sizes="(min-width: 768px) 33vw, 100vw" className="object-cover" />
+            </div>
+            <dl className="grid grid-cols-3 gap-3 px-3 pb-2 pt-4">
+              {c.meta.map(([k, v]) => (
+                <div key={k} className="min-w-0">
+                  <dt className="text-[12px] leading-4 text-ink-3">{k}</dt>
+                  <dd className="mt-1 text-[13px] font-medium leading-5 tabular-nums">{v}</dd>
+                </div>
               ))}
-              {!timeline.length && <p className="text-sm text-muted-foreground">Nothing logged yet.</p>}
-            </ol>
-          </CardContent>
-        </Card>
+            </dl>
+          </article>
+        ))}
       </div>
-    </main>
+    </section>
+  );
+}
+
+function Ask({ data }: { data: Data }) {
+  const low = data?.low ?? [];
+  const answer = low.length
+    ? `Running low: ${low.map((s) => `${s.name} (${qty(s.stock ?? 0)} left, about ${qty(s.days_left ?? 0)} days)`).join(", ")}.`
+    : "Nothing is under 3 days of stock right now.";
+  return (
+    <section id="ask" className="scroll-mt-8 border-y border-ink/8 bg-paper-card">
+      <div className="mx-auto grid max-w-[1440px] items-center gap-12 px-6 py-24 sm:px-8 lg:grid-cols-2">
+        <div>
+          <SectionTag n="03">Ask StockBook</SectionTag>
+          <h3 className="mt-6 text-[36px] font-normal leading-[1.1] tracking-[-0.02em] sm:text-[44px]">
+            Ask the way you talk
+          </h3>
+          <p className="mt-5 max-w-[28rem] text-[16px] leading-[26px] text-ink-2">
+            Owners ask in English or Pidgin. Every figure in the reply is read from the shop&apos;s
+            records. The model only writes the sentence around it, and a check throws the answer
+            away if it adds a number of its own.
+          </p>
+        </div>
+        <div className="mx-auto w-full max-w-[30rem] space-y-3">
+          <div className="ml-auto w-fit max-w-[80%] rounded-[14px] rounded-br-[4px] bg-ink px-4 py-3 text-[15px] text-white">
+            Wetin dey finish?
+          </div>
+          <div className="w-fit max-w-[92%] rounded-[14px] rounded-bl-[4px] border border-ink/8 bg-paper px-4 py-3 text-[15px] leading-6">
+            {answer}
+          </div>
+          <p className="pt-1 text-[12px] text-ink-3">Figures from the demo shop, as of the last shelf count</p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Principles() {
+  const items = [
+    ["Numbers from the records", "Leakage, totals and stock are worked out in code from the shop's data. Never by the model."],
+    ["Never names staff", "Alerts describe a time window and a category. They don't say or imply who took anything."],
+    ["Nothing counts until confirmed", "A restock read from a voice note or receipt waits for a person to reply 1."],
+  ];
+  return (
+    <section className="mx-auto max-w-[1440px] px-6 py-24 sm:px-8 sm:py-32">
+      <div className="grid gap-10 md:grid-cols-3">
+        {items.map(([t, b]) => (
+          <div key={t} className="border-t border-ink/12 pt-6">
+            <p className="text-[18px] font-medium">{t}</p>
+            <p className="mt-2 text-[15px] leading-6 text-ink-2">{b}</p>
+          </div>
+        ))}
+      </div>
+      <div className="mt-24 flex flex-col items-start justify-between gap-8 rounded-[20px] bg-ink px-8 py-12 text-white sm:flex-row sm:items-center sm:px-12">
+        <p className="max-w-[34rem] text-[28px] leading-[1.15] tracking-[-0.02em] sm:text-[36px]">
+          See a week at Mama Ngozi&apos;s shop, gap and all
+        </p>
+        <Link
+          href="/dashboard"
+          className="inline-flex h-12 items-center gap-2 rounded-[10px] bg-white px-5 text-[15px] font-medium text-ink transition-colors hover:bg-paper"
+        >
+          Open the dashboard <ArrowUpRight className="size-4" strokeWidth={1.5} />
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+function Footer() {
+  return (
+    <footer className="mx-auto flex max-w-[1440px] flex-col justify-between gap-2 px-6 pb-10 text-[13px] text-ink-3 sm:flex-row sm:px-8">
+      <span>StockBook, a stock keeper for shops in Nigeria</span>
+      <span>Photos from Unsplash</span>
+    </footer>
   );
 }

@@ -128,3 +128,42 @@
     @apply font-sans;
   }
 }
+/* StockBook tokens (unslop pass). Landing: warm paper ramp. Dashboard: graphite ramp.
+   One accent, palm green, taken from the market world. Gap red only means "money missing". */
+@theme inline {
+  --color-paper: #f7f4ee;
+  --color-paper-card: #fdfbf7;
+  --color-paper-raised: #efe9df;
+  --color-ink: #1f1b16;
+  --color-ink-2: #5e554a;
+  --color-ink-3: #7b7266;
+  --color-graphite-bg: #fafafa;
+  --color-graphite-raised: #f4f4f5;
+  --color-text-1: #171717;
+  --color-text-2: #525252;
+  --color-text-3: #737373;
+  --color-palm: #1f6b45;
+  --color-palm-soft: #e4efe8;
+  --color-gap: #c2332b;
+  --color-gap-soft: #f8e6e4;
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Signature: the ledger double rule under a total, as in a shop's account book. */
+.ledger-total {
+  display: inline-block;
+  padding-bottom: 4px;
+  border-bottom: 3px double currentColor;
+}
+
+.hairline { border-color: color-mix(in oklab, currentColor 9%, transparent); }
+
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.rise-in { animation: rise-in 420ms var(--ease-out-soft) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rise-in { animation: none; }
+}

@@ -2,45 +2,49 @@
 
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-export type ChartBar = { label: string; value: number; display: string; tone: "gap" | "ok" | "check" };
+export type DayBar = { label: string; value: number; display: string; window: string; tone: "gap" | "ok" | "check" };
 
-const COLORS = { gap: "#dc2626", ok: "#16a34a", check: "#d97706" };
+// One series. The gap day carries the colour; everything else stays in the neutral ramp.
+const FILL = { gap: "#c2332b", check: "#b7791f", ok: "#d4d4d4" };
 
 function short(n: number): string {
-  const a = Math.abs(n);
-  return a >= 1000 ? `₦${Math.round(n / 1000)}k` : `₦${n}`;
+  return Math.abs(n) >= 1000 ? `₦${Math.round(n / 1000)}k` : `₦${n}`;
 }
 
-export function BarsChart({
-  data, layout = "vertical", name = "Gap",
-}: { data: ChartBar[]; layout?: "vertical" | "horizontal"; name?: string }) {
-  if (!data.length) {
-    return <p className="py-10 text-center text-sm text-muted-foreground">Nothing to show yet.</p>;
-  }
-  const horizontal = layout === "horizontal";
+function Tip({ active, payload }: { active?: boolean; payload?: { payload: DayBar }[] }) {
+  if (!active || !payload?.length) return null;
+  const d = payload[0].payload;
   return (
-    <div className="h-64 w-full">
+    <div className="rounded-[8px] border border-black/8 bg-white px-3 py-2 text-[12px] shadow-[0_8px_24px_rgba(0,0,0,0.06)]">
+      <p className="text-text-3">{d.window}</p>
+      <p className="mt-0.5 font-mono text-[13px] tabular-nums text-text-1">{d.display}</p>
+    </div>
+  );
+}
+
+export function GapByDay({ data }: { data: DayBar[] }) {
+  if (!data.length) {
+    return <p className="grid h-[300px] place-items-center text-[14px] text-text-3">No stock checks in the last 7 days</p>;
+  }
+  // Keep a visible floor so a ₦0 day still reads as a checked day, not a missing one.
+  const max = Math.max(...data.map((d) => d.value), 1000);
+  const rows = data.map((d) => ({ ...d, plot: d.value > 0 ? d.value : max * 0.012 }));
+  return (
+    <div className="h-[300px] w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} layout={horizontal ? "vertical" : "horizontal"}
-          margin={{ top: 8, right: 12, left: horizontal ? 8 : -8, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" vertical={horizontal} horizontal={!horizontal} />
-          {horizontal ? (
-            <>
-              <XAxis type="number" tickFormatter={short} fontSize={12} />
-              <YAxis type="category" dataKey="label" width={80} fontSize={12} />
-            </>
-          ) : (
-            <>
-              <XAxis dataKey="label" fontSize={12} interval={0} />
-              <YAxis tickFormatter={short} fontSize={12} />
-            </>
-          )}
-          <Tooltip
-            formatter={(_v, _n, item) => [(item.payload as ChartBar).display, name]}
-            cursor={{ fill: "rgba(0,0,0,0.04)" }}
+        <BarChart data={rows} margin={{ top: 8, right: 0, left: -12, bottom: 0 }} barCategoryGap="28%">
+          <CartesianGrid vertical={false} stroke="rgba(0,0,0,0.06)" />
+          <XAxis
+            dataKey="label" axisLine={false} tickLine={false} interval={0}
+            tick={{ fontSize: 12, fill: "#737373", fontFamily: "var(--font-geist-mono)" }}
           />
-          <Bar dataKey="value" radius={4}>
-            {data.map((d) => <Cell key={d.label} fill={COLORS[d.tone]} />)}
+          <YAxis
+            tickFormatter={short} axisLine={false} tickLine={false} width={56}
+            tick={{ fontSize: 12, fill: "#737373", fontFamily: "var(--font-geist-mono)" }}
+          />
+          <Tooltip content={<Tip />} cursor={{ fill: "rgba(0,0,0,0.03)" }} />
+          <Bar dataKey="plot" radius={[6, 6, 2, 2]} isAnimationActive={false}>
+            {rows.map((d) => <Cell key={d.label + d.window} fill={FILL[d.tone]} />)}
           </Bar>
         </BarChart>
       </ResponsiveContainer>

@@ -7,5 +7,5 @@ export async function middleware(req: NextRequest) {
   return NextResponse.redirect(new URL("/login", req.url));
 }
 
-// Everything except the login page and static files needs the demo login.
-export const config = { matcher: ["/((?!login|_next/static|_next/image|favicon.ico).*)"] };
+// The landing page is public; the owner dashboard needs the demo login.
+export const config = { matcher: ["/dashboard/:path*"] };
