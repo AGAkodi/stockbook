@@ -430,7 +430,7 @@ DEMO_STAFF_PHONE=
 **Demo**
 - [x] Build the demo week in `seed.py` so everything reconciles exactly except one planted gap: 2 crates of drinks missing on Wednesday with no matching payment (`python -m app.seed --demo-week --yes`: 1 crate Coke + 1 crate Fanta = ₦19,200 at draft prices; written to Neon 2026-12-13)
 - [ ] Prepare real assets in `demo/assets/`: one statement PDF, one shelf photo before and after, one restock voice note in Pidgin
-- [ ] Write `demo/script.md` (see section 8)
+- [x] Write `demo/script.md` (see section 8); deploy configs: `backend/railway.json` (recommended), `render.yaml`, guide in `docs/deploy.md`
 - [ ] Record a 3-minute backup video of the full flow
 - [ ] Pitch deck: problem, research numbers, solution, live demo, why now, business model, ask
 

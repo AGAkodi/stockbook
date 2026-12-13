@@ -1,0 +1,31 @@
+# Render alternative to Railway (see docs/deploy.md). Needs a paid instance: the bot long-polls
+# Telegram and runs the 20:00/21:30/Sunday jobs in-process, and free web services sleep.
+services:
+  - type: web
+    name: stockbook-backend
+    runtime: python
+    rootDir: backend
+    plan: starter
+    region: frankfurt
+    buildCommand: pip install .
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    numInstances: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: APP_ENV
+        value: prod
+      - key: TIMEZONE
+        value: Africa/Lagos
+      - key: CHANNEL
+        value: telegram
+      - { key: DATABASE_URL, sync: false }
+      - { key: DATABASE_URL_DIRECT, sync: false }
+      - { key: GROQ_API_KEY, sync: false }
+      - { key: TELEGRAM_BOT_TOKEN, sync: false }
+      - { key: S3_ENDPOINT, sync: false }
+      - { key: S3_REGION, sync: false }
+      - { key: S3_BUCKET, sync: false }
+      - { key: S3_ACCESS_KEY_ID, sync: false }
+      - { key: S3_SECRET_ACCESS_KEY, sync: false }
