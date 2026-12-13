@@ -4,12 +4,15 @@
 
 Phones come from DEMO_SHOP_PHONE (owner) and DEMO_STAFF_PHONE (staff).
 
+    python -m app.seed --demo-week --yes   # also WIPES the shop's ledger and writes the
+                                           # demo week (see app/demo_week.py)
+
 DRAFT PRICES: the selling prices below are placeholders written by the developer, not
-researched Minna prices. Confirm or correct every price before the demo. The demo week
-(stock, cash, statement) is added in Phase 4.
+researched Minna prices. Confirm or correct every price before the demo.
 """
 
 import asyncio
+import sys
 from dataclasses import dataclass, field
 from decimal import Decimal
 
@@ -176,6 +179,17 @@ async def main() -> None:
     async with get_sessionmaker()() as session:
         shop = await seed(session, settings.demo_shop_phone, settings.demo_staff_phone)
     print(f"Seeded {shop.name}: {len(ITEMS)} items, owner + 1 staff")
+    if "--demo-week" in sys.argv:
+        if "--yes" not in sys.argv:
+            raise SystemExit(
+                "--demo-week deletes this shop's stock, money, cash and checks. Add --yes."
+            )
+        from app.demo_week import build_demo_week
+        from app.fmt import local_today, naira
+
+        async with get_sessionmaker()() as session:
+            gap = await build_demo_week(session, shop.id, local_today())
+        print(f"Demo week written (DEMO data). Planted gap: {naira(gap)}, alert not sent yet.")
     if not PRICES_CONFIRMED:
         print("WARNING: item prices are DRAFT placeholders. Confirm them before the demo.")
 

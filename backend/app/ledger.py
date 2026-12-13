@@ -197,13 +197,12 @@ def _json(result: Result) -> dict[str, Any]:
     }
 
 
-async def reconcile_latest(session: AsyncSession, shop_id: uuid.UUID) -> Reconciliation | None:
-    """Reconcile the last two shelf counts and save it (replacing an older run of the same
-    period, e.g. after a count correction). None if there's only one count so far."""
-    snaps = await snapshots(session, shop_id)
-    if len(snaps) < 2:
-        return None
-    result = reconcile(await period_input(session, shop_id, snaps[-2], snaps[-1]))
+async def save_reconciliation(
+    session: AsyncSession, shop_id: uuid.UUID, before: Snapshot, after: Snapshot
+) -> Reconciliation:
+    """Reconcile two shelf counts and save it, replacing an older run of the same period
+    (e.g. after a count correction)."""
+    result = reconcile(await period_input(session, shop_id, before, after))
     existing = (
         await session.execute(
             select(Reconciliation).where(
@@ -224,6 +223,14 @@ async def reconcile_latest(session: AsyncSession, shop_id: uuid.UUID) -> Reconci
         session.add(row)
     await session.flush()
     return row
+
+
+async def reconcile_latest(session: AsyncSession, shop_id: uuid.UUID) -> Reconciliation | None:
+    """Reconcile the last two shelf counts. None if there's only one count so far."""
+    snaps = await snapshots(session, shop_id)
+    if len(snaps) < 2:
+        return None
+    return await save_reconciliation(session, shop_id, snaps[-2], snaps[-1])
 
 
 async def current_stock(session: AsyncSession, shop_id: uuid.UUID) -> dict[uuid.UUID, Decimal]:

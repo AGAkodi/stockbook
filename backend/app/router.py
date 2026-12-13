@@ -200,6 +200,16 @@ async def _text(ctx: Ctx, text: str) -> str:
         )
     if text.lower().strip("/ ") in ("start", "help", "menu", "hi", "hello"):
         return HELP
+    if text.lower().strip("/ .!") in ("report", "weekly report", "my report"):
+        from datetime import datetime
+
+        from app.fmt import local_tz
+        from app.ledger import current_stock
+
+        stock = await current_stock(ctx.session, ctx.shop_id)
+        return await reports.weekly_report(
+            ctx.session, ctx.shop_id, datetime.now(local_tz()), stock
+        )
     intent = (await ctx.llm.extract(TextIntent, RESTOCK_INTENT, text, role="fast")).intent
     if intent == "restock":
         lines = await restocks.parse_restock_text(ctx.llm, text)

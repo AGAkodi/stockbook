@@ -428,7 +428,7 @@ DEMO_STAFF_PHONE=
 - [ ] Mobile-friendly layout (judges may open it on a phone)
 
 **Demo**
-- [ ] Build the demo week in `seed.py` so everything reconciles exactly except one planted gap: 2 crates of drinks missing on Wednesday with no matching payment
+- [x] Build the demo week in `seed.py` so everything reconciles exactly except one planted gap: 2 crates of drinks missing on Wednesday with no matching payment (`python -m app.seed --demo-week --yes`: 1 crate Coke + 1 crate Fanta = ₦19,200 at draft prices; written to Neon 2026-12-13)
 - [ ] Prepare real assets in `demo/assets/`: one statement PDF, one shelf photo before and after, one restock voice note in Pidgin
 - [ ] Write `demo/script.md` (see section 8)
 - [ ] Record a 3-minute backup video of the full flow
