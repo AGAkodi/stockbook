@@ -170,7 +170,8 @@ async def sales_total(session: AsyncSession, shop_id: uuid.UUID, days: int = 7) 
         f"{c.capitalize() if c != 'opay' else 'OPay'} {naira(a)}" for c, a in by_channel.items()
     ]
     parts.append(f"cash {naira(cash)}")
-    summary = f"Money in since {day_label(since.date())}: {naira(total)} ({', '.join(parts)})."
+    first_day = since.astimezone(local_tz()).date() + timedelta(days=1)
+    summary = f"Money in from {day_label(first_day)}: {naira(total)} ({', '.join(parts)})."
     if missing > 0:
         summary += f" {missing} day{'s' if missing != 1 else ''} had no cash count."
     return {

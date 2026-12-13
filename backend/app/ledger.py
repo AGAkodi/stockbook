@@ -294,7 +294,10 @@ async def recent_reconciliations(
 async def sales_by_channel(
     session: AsyncSession, shop_id: uuid.UUID, since: datetime
 ) -> tuple[dict[str, Decimal], Decimal, int]:
-    """Sale credits per channel since a time, cash counted since that date, days missing cash."""
+    """Sale credits and cash counts for the whole days after ``since`` (Lagos time), and how
+    many finished days in that range have no cash count."""
+    first_day = since.astimezone(local_tz()).date() + timedelta(days=1)
+    day_start = datetime.combine(first_day, time(0, 0), tzinfo=local_tz())
     rows = (
         await session.execute(
             select(MoneyEvent.channel, func.sum(MoneyEvent.amount))
@@ -302,12 +305,11 @@ async def sales_by_channel(
                 MoneyEvent.shop_id == shop_id,
                 MoneyEvent.direction == "credit",
                 MoneyEvent.class_ == "sale",
-                MoneyEvent.ts > since,
+                MoneyEvent.ts >= day_start,
             )
             .group_by(MoneyEvent.channel)
         )
     ).all()
-    first_day = since.astimezone(local_tz()).date() + timedelta(days=1)
     cash_rows = (
         await session.execute(
             select(CashCount.date, CashCount.amount).where(
@@ -315,10 +317,16 @@ async def sales_by_channel(
             )
         )
     ).all()
-    today = datetime.now(local_tz()).date()
-    days = max((today - first_day).days + 1, 0)
+    # Today isn't over, so it only counts as missing from tomorrow on.
+    yesterday = datetime.now(local_tz()).date() - timedelta(days=1)
+    counted = {r.date for r in cash_rows}
+    missing = sum(
+        1
+        for n in range((yesterday - first_day).days + 1)
+        if first_day + timedelta(days=n) not in counted
+    )
     return (
         {c or "bank": a for c, a in rows},
         sum((r.amount for r in cash_rows), Decimal(0)),
-        days - len(cash_rows),
+        missing,
     )

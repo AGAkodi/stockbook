@@ -275,7 +275,7 @@ async def test_question_is_answered_from_tools_and_checked(session) -> None:
     llm = FakeLLM(TextIntent(intent="question"))
     llm.chats = [_tool_call("sales_total", '{"days": 7}'), _say("You made ₦99,999.")]
     sent = await send(session, llm, kind="text", text="how much I make last week?")
-    assert sent[0].startswith("Money in since ") and "₦45,000" in sent[0]
+    assert sent[0].startswith("Money in from ") and "₦45,000" in sent[0]
     assert "99,999" not in sent[0]
 
 

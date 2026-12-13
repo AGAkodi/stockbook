@@ -420,12 +420,12 @@ DEMO_STAFF_PHONE=
 ### Phase 4: Show it (1.5 to 2 days)
 
 **Dashboard (Next.js, read-only)**
-- [ ] Hard-coded demo login for the owner
-- [ ] Page 1: headline card with this week's leakage and confidence band
-- [ ] Leakage by day bar chart, leakage by category bar chart
-- [ ] Ledger timeline: restocks, counts, cash, statement uploads
-- [ ] Stock table: item, estimated stock, days left, last count
-- [ ] Mobile-friendly layout (judges may open it on a phone)
+- [x] Hard-coded demo login for the owner (user/password from env `DASHBOARD_USER`/`DASHBOARD_PASSWORD`, HMAC-signed cookie)
+- [x] Page 1: headline card with this week's leakage and confidence band
+- [x] Leakage by day bar chart, leakage by category bar chart (category chart shows stock value that left in gap periods, labelled as such: money can't be tied to a product)
+- [x] Ledger timeline: restocks, counts, cash, statement uploads
+- [x] Stock table: item, estimated stock, days left, last count
+- [x] Mobile-friendly layout (judges may open it on a phone), checked at 375px
 
 **Demo**
 - [x] Build the demo week in `seed.py` so everything reconciles exactly except one planted gap: 2 crates of drinks missing on Wednesday with no matching payment (`python -m app.seed --demo-week --yes`: 1 crate Coke + 1 crate Fanta = ₦19,200 at draft prices; written to Neon 2026-12-13)

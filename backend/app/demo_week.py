@@ -57,6 +57,10 @@ DEMO_ITEMS: dict[str, tuple[int, int, int]] = {
 }
 # Tuesday restock, in base units (cartons/crates converted with the seed's pack sizes).
 TUESDAY_RESTOCK = {"Indomie Chicken 70g": 20 * 40, "Coca-Cola 35cl glass": 10 * 24}
+# Items left to run low on purpose, so "Wetin dey finish?" has a clear answer in the demo.
+# Everything else is topped up a pack at a time to keep KEEP_DAYS of the busiest day's sales.
+RUN_LOW = {"Fanta Orange 35cl glass", "Peak Evaporated Milk 160g"}
+KEEP_DAYS = 4
 # The planted gap on Wednesday: units that leave with no payment.
 WEDNESDAY_MISSING = {"Coca-Cola 35cl glass": 24, "Fanta Orange 35cl glass": 24}
 
@@ -93,8 +97,9 @@ def plan_week(
 ) -> tuple[dict[str, int], list[DemoDay]]:
     """Pure: opening stock and seven days of paid sales, restocks, counts, card and cash.
 
-    Besides Tuesday's scripted restock, an item that could run out today gets one pack
-    restocked that morning (``pack`` = units per pack), so no count ever goes negative.
+    Besides Tuesday's scripted restock, items are topped up a pack at a time in the morning
+    (``pack`` = units per pack): RUN_LOW items only when they could run out that day, the rest
+    to keep KEEP_DAYS of stock. No count ever goes negative.
     """
     rng = random.Random(seed)
     pack = pack or {}
@@ -106,7 +111,8 @@ def plan_week(
         missing = WEDNESDAY_MISSING if d.weekday() == 2 else {}
         for name, (_, high, _) in DEMO_ITEMS.items():
             size = max(pack.get(name, 24), 1)
-            while stock[name] + restock.get(name, 0) < high + missing.get(name, 0):
+            days_cover = 1 if name in RUN_LOW else KEEP_DAYS
+            while stock[name] + restock.get(name, 0) < high * days_cover + missing.get(name, 0):
                 restock[name] = restock.get(name, 0) + size
         sold = {}
         for name, (low, high, _) in DEMO_ITEMS.items():
