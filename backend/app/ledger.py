@@ -260,3 +260,58 @@ async def current_stock(session: AsyncSession, shop_id: uuid.UUID) -> dict[uuid.
         if r.item_id in since and r.ts > since[r.item_id]:
             stock[r.item_id] += r.quantity
     return stock
+
+
+# --- Answers for "Ask StockBook" (each returns plain data with code-formatted figures) -----
+
+
+async def item_names(session: AsyncSession, shop_id: uuid.UUID) -> dict[uuid.UUID, Item]:
+    rows = (await session.execute(select(Item).where(Item.shop_id == shop_id))).scalars()
+    return {i.id: i for i in rows}
+
+
+async def recent_reconciliations(
+    session: AsyncSession, shop_id: uuid.UUID, since: datetime
+) -> list[Reconciliation]:
+    return list(
+        (
+            await session.execute(
+                select(Reconciliation)
+                .where(Reconciliation.shop_id == shop_id, Reconciliation.period_end > since)
+                .order_by(Reconciliation.period_end)
+            )
+        ).scalars()
+    )
+
+
+async def sales_by_channel(
+    session: AsyncSession, shop_id: uuid.UUID, since: datetime
+) -> tuple[dict[str, Decimal], Decimal, int]:
+    """Sale credits per channel since a time, cash counted since that date, days missing cash."""
+    rows = (
+        await session.execute(
+            select(MoneyEvent.channel, func.sum(MoneyEvent.amount))
+            .where(
+                MoneyEvent.shop_id == shop_id,
+                MoneyEvent.direction == "credit",
+                MoneyEvent.class_ == "sale",
+                MoneyEvent.ts > since,
+            )
+            .group_by(MoneyEvent.channel)
+        )
+    ).all()
+    first_day = since.astimezone(local_tz()).date() + timedelta(days=1)
+    cash_rows = (
+        await session.execute(
+            select(CashCount.date, CashCount.amount).where(
+                CashCount.shop_id == shop_id, CashCount.date >= first_day
+            )
+        )
+    ).all()
+    today = datetime.now(local_tz()).date()
+    days = max((today - first_day).days + 1, 0)
+    return (
+        {c or "bank": a for c, a in rows},
+        sum((r.amount for r in cash_rows), Decimal(0)),
+        days - len(cash_rows),
+    )

@@ -398,22 +398,24 @@ DEMO_STAFF_PHONE=
 
 ### Phase 3: The core (1.5 to 2 days)
 
-- [ ] `reconcile.py` as pure functions: input = events + counts + cash for a period, output = dataclass with expected_sales, recorded_money, leakage, band, by_category, by_day, per-item rows
-- [ ] Unit tests with hand-computed cases: zero leakage, known gap, missing restock (negative leakage), missing cash day
-- [ ] Trigger reconciliation after each new shelf count (period = previous count to this count)
-- [ ] `reports.py`: build structured alert payload from reconcile output
-- [ ] Alert wording by `MODEL_FAST` from the payload only. Prompt forbids changing numbers and naming people. Validate output contains the exact leakage figure string, otherwise fall back to a template
-- [ ] Weekly report: leakage, low-stock items (stock below threshold), top 3 sellers
-- [ ] Agent "Ask StockBook": tool-use loop with `MODEL_FAST` and these tools, each calling `ledger.py`:
-  - [ ] `stock_status()` -> current estimated stock per item
-  - [ ] `low_stock(threshold_days=3)` -> items likely to run out
-  - [ ] `top_sellers(period)` -> by units and by value
-  - [ ] `leakage(period)` -> latest reconciliation
-  - [ ] `sales_total(period)` -> money in by channel
-- [ ] Support Pidgin and English questions ("Wetin dey finish?", "How much I make last week?")
+- [x] `reconcile.py` as pure functions: input = events + counts + cash for a period, output = dataclass with expected_sales, recorded_money, leakage, band, by_category, by_day, per-item rows
+- [x] Unit tests with hand-computed cases: zero leakage, known gap, missing restock (negative leakage), missing cash day
+- [x] Trigger reconciliation after each new shelf count (period = previous count to this count)
+- [x] `reports.py`: build structured alert payload from reconcile output
+- [x] Alert wording by `MODEL_FAST` from the payload only. Prompt forbids changing numbers and naming people. Validate output contains the exact leakage figure string, otherwise fall back to a template
+- [x] Weekly report: leakage, low-stock items (stock below threshold), top 3 sellers
+- [x] Agent "Ask StockBook": tool-use loop with `MODEL_FAST` and these tools, each calling `ledger.py`:
+  - [x] `stock_status()` -> current estimated stock per item
+  - [x] `low_stock(threshold_days=3)` -> items likely to run out
+  - [x] `top_sellers(period)` -> by units and by value
+  - [x] `leakage(period)` -> latest reconciliation
+  - [x] `sales_total(period)` -> money in by channel
+- [x] Support Pidgin and English questions ("Wetin dey finish?", "How much I make last week?")
 - [ ] Price matcher (`price_match.py`): bounded subset-sum, max 4 items per payment, used only as a hint in the dashboard. Skip if behind schedule
 
 **Done when:** the demo week (seeded) produces one clear alert with the planted gap, and the agent answers the 3 demo questions correctly.
+
+**Status 2026-12-13:** built and tested. The planted-gap loop (2 crates of drinks, ₦19,200) is proven in a database test; the seeded demo week itself is a Phase 4 task, so this done-when is checked again then. Price matcher skipped for now (optional).
 
 ### Phase 4: Show it (1.5 to 2 days)
 

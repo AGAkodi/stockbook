@@ -31,12 +31,17 @@ class FakeLLM:
         self.outputs = list(outputs)
         self.heard = heard
         self.calls: list[tuple[str, str]] = []
+        self.chats: list[Any] = []
 
     async def extract(self, schema, system, user, *, role="fast", images=None):
         self.calls.append((schema.__name__, role))
         out = self.outputs.pop(0)
         assert isinstance(out, schema), f"test queued {type(out).__name__}, code asked {schema}"
         return out
+
+    async def chat(self, messages, tools, *, role="fast"):
+        self.calls.append(("chat", messages[-1]["role"]))
+        return self.chats.pop(0)
 
     async def transcribe(self, audio, filename, prompt=""):
         self.calls.append(("transcribe", prompt))
@@ -245,12 +250,37 @@ async def test_receipt_photo_goes_through_restock_confirmation(session) -> None:
     assert ev.source == "receipt" and ev.confidence == pytest.approx(0.85)
 
 
-async def test_question_gets_coming_soon_and_statement_file_is_acknowledged(session) -> None:
+def _tool_call(name: str, args: str = "{}") -> Any:
+    from types import SimpleNamespace
+
+    fn = SimpleNamespace(name=name, arguments=args)
+    return SimpleNamespace(content="", tool_calls=[SimpleNamespace(id="c1", function=fn)])
+
+
+def _say(text: str) -> Any:
+    from types import SimpleNamespace
+
+    return SimpleNamespace(content=text, tool_calls=None)
+
+
+async def test_question_is_answered_from_tools_and_checked(session) -> None:
     await seed(session, OWNER, STAFF)
-    sent = await send(
-        session, FakeLLM(TextIntent(intent="question")), kind="text", text="wetin dey finish?"
-    )
-    assert "coming soon" in sent[0]
+    await send(session, object(), kind="text", text="cash 45000")
+    llm = FakeLLM(TextIntent(intent="question"))
+    llm.chats = [_tool_call("sales_total", '{"days": 7}'), _say("You don make ₦45,000 for cash.")]
+    sent = await send(session, llm, kind="text", text="how much I make last week?")
+    assert sent == ["You don make ₦45,000 for cash."]
+
+    # A made-up number is not sent; the tool's own summary goes instead.
+    llm = FakeLLM(TextIntent(intent="question"))
+    llm.chats = [_tool_call("sales_total", '{"days": 7}'), _say("You made ₦99,999.")]
+    sent = await send(session, llm, kind="text", text="how much I make last week?")
+    assert sent[0].startswith("Money in since ") and "₦45,000" in sent[0]
+    assert "99,999" not in sent[0]
+
+
+async def test_statement_file_that_cannot_be_read(session) -> None:
+    await seed(session, OWNER, STAFF)
     sent = await send(
         session, object(), kind="document", media_bytes=b"%PDF", media_mime="application/pdf"
     )

@@ -188,6 +188,15 @@ class LLMClient:
         )
         return (resp.choices[0].message.content or "").strip()
 
+    async def chat(
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]], *, role: Role = "fast"
+    ) -> Any:
+        """One tool-calling turn. Returns the assistant message (content and/or tool_calls)."""
+        resp = await self._call(
+            model=self.model_for(role), messages=messages, tools=tools, temperature=0
+        )
+        return resp.choices[0].message
+
     async def transcribe(self, audio: bytes, filename: str, prompt: str = "") -> str:
         delay = self.backoff_s
         for attempt in range(1, self.max_attempts + 1):

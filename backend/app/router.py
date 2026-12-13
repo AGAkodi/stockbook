@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import reports
 from app.channels.base import IncomingMessage
 from app.fmt import local_today
-from app.handlers import cash, restocks, shelf, statements
+from app.handlers import cash, chat, restocks, shelf, statements
 from app.identity import Member
 from app.llm.client import LLMClient, LLMError, get_llm
 from app.llm.prompts import RESTOCK_INTENT
@@ -93,10 +93,6 @@ def echo_reply(msg: IncomingMessage) -> str:
 
 
 WORKING = "Working on it..."
-QUESTIONS_SOON = (
-    "I can log restocks, shelf counts and your daily cash now. "
-    "Answering questions like that is coming soon."
-)
 HELP = (
     "Send me:\n- a voice note or text of what you bought, e.g. 20 carton Indomie\n"
     "- a photo of your shelf to count stock\n- a supplier receipt photo\n"
@@ -216,7 +212,7 @@ async def _text(ctx: Ctx, text: str) -> str:
             source_ref=ctx.source_ref,
         )
     if intent == "question":
-        return QUESTIONS_SOON
+        return await chat.answer_question(ctx.session, ctx.llm, ctx.shop_id, text)
     return HELP
 
 
