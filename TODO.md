@@ -256,6 +256,8 @@ create table reconciliations (
   by_category jsonb,
   by_day jsonb,
   by_item jsonb,                          -- added: per-item rows from reconcile output
+  status text,                            -- added 2026-12-13 (0003): gap | within_band | check_data
+  alerted_at timestamptz,                 -- added 2026-12-13 (0003): when the owner was alerted
   created_at timestamptz default now()
 );
 

@@ -48,9 +48,11 @@ class Chan:
 
     def __init__(self) -> None:
         self.sent: list[str] = []
+        self.to: list[str] = []
 
     async def send_text(self, to, text):
         self.sent.append(text)
+        self.to.append(to)
 
     async def send_alert(self, to, text):
         self.sent.append(text)
@@ -73,6 +75,7 @@ async def send(session, llm, *, sender=OWNER_ID, **kw) -> list[str]:
     ch = Chan()
     msg = IncomingMessage(channel="whatsapp", sender=sender, message_id=f"m{_n}", **kw)
     await inbound.process(session, msg, ch, Store(), llm=llm)
+    send.last_to = ch.to  # type: ignore[attr-defined]
     return ch.sent
 
 
@@ -377,3 +380,98 @@ async def test_statement_that_does_not_add_up_is_not_saved(session) -> None:
     sent = await send(session, FakeLLM(_page(total_credits=40000)), **STATEMENT)
     assert "don't add up" in sent[1] and "haven't saved anything" in sent[1]
     assert await session.scalar(select(func.count()).select_from(MoneyEvent)) == 0
+
+
+# --- Phase 3: the loop from shelf counts to an owner alert (MOCK figures) ----------------
+
+
+def _shelf(**counts: int) -> Any:
+    return PhotoReading(
+        photo_kind="shelf",
+        shelf_counts=[ShelfCount(item_name=n, count=c, confidence=1.0) for n, c in counts.items()],
+        receipt_lines=[],
+        supplier=None,
+    )
+
+
+async def _backdate(session, days: float) -> None:
+    from datetime import timedelta
+
+    from sqlalchemy import update
+
+    await session.execute(update(StockEvent).values(ts=StockEvent.ts - timedelta(days=days)))
+    await session.commit()
+
+
+class Wording(FakeLLM):
+    def __init__(self, text: str, *outputs: Any) -> None:
+        super().__init__(*outputs)
+        self.text = text
+
+    async def write(self, system, user, *, role="fast"):
+        self.calls.append(("write", user))
+        return self.text
+
+
+async def test_gap_is_reconciled_and_owner_alerted_after_ok(session) -> None:
+    from app.models import Reconciliation
+
+    await seed(session, OWNER, STAFF)
+    staff = "2348000000002"
+    # Opening: 96 Coke, 80 Indomie (yesterday).
+    await send(session, FakeLLM(_shelf(Coke=96, Indomie=80)), sender=staff, **PHOTO)
+    await send(session, object(), sender=staff, kind="text", text="ok")
+    await _backdate(session, 1)
+    # Today: 20 Coke + 20 Indomie paid for (₦15,000), but Coke dropped by 68.
+    from datetime import datetime, timedelta
+
+    from app.fmt import local_tz
+    from app.handlers.cash import record_cash
+    from app.ledger import NewMoneyEvent, insert_money_events
+    from app.reconcile import period_days
+
+    now = datetime.now(local_tz())
+    [day] = period_days(now - timedelta(days=1), now, local_tz())  # the one day covered
+    shop_id = (await session.execute(select(Item.shop_id).limit(1))).scalar_one()
+    await record_cash(session, shop_id, None, day, Decimal(6000), "mock")
+    sale = NewMoneyEvent(
+        Decimal(9000), "credit", now - timedelta(hours=1), None, "POS", "sale", 1.0
+    )
+    await insert_money_events(session, shop_id, "opay", [sale], "mock")
+    await session.commit()
+
+    sent = await send(session, FakeLLM(_shelf(Coke=28, Indomie=60)), sender=staff, **PHOTO)
+    assert sent[1].startswith("Shelf count from your photo:")
+    rec = (await session.execute(select(Reconciliation))).scalar_one()
+    assert (rec.expected_sales, rec.recorded_money, rec.leakage, rec.status) == (
+        Decimal("34200.00"),
+        Decimal("15000.00"),
+        Decimal("19200.00"),
+        "gap",
+    )
+    assert rec.alerted_at is None  # not until the count is checked
+
+    good = "Stock check: about ₦19,200 of drinks left the shelves with no matching payment."
+    sent = await send(session, Wording(good), sender=staff, kind="text", text="ok")
+    assert sent == [good, "Thanks, counts saved."]
+    assert send.last_to[0] == OWNER_ID  # type: ignore[attr-defined]  # the owner, not staff
+    await session.refresh(rec)
+    assert rec.alerted_at is not None
+    other = FakeLLM(TextIntent(intent="other"))
+    sent = await send(session, other, sender=staff, kind="text", text="ok")  # nothing pending
+    assert all("19,200" not in s for s in sent)
+
+
+async def test_correction_reruns_the_reconciliation(session) -> None:
+    from app.models import Reconciliation
+
+    await seed(session, OWNER, STAFF)
+    await send(session, FakeLLM(_shelf(Coke=96)), **PHOTO)
+    await send(session, object(), kind="text", text="ok")
+    await _backdate(session, 1)
+    await send(session, FakeLLM(_shelf(Coke=28)), **PHOTO)
+    assert (await session.execute(select(Reconciliation.leakage))).scalar_one() == Decimal(27200)
+    await send(session, object(), kind="text", text="Coke 90")
+    rec = (await session.execute(select(Reconciliation))).scalar_one()  # same row, recomputed
+    await session.refresh(rec)
+    assert rec.leakage == Decimal(2400)

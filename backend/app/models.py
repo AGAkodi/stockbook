@@ -171,6 +171,8 @@ class Reconciliation(Base):
     by_category: Mapped[Any] = mapped_column(JSONB, nullable=True)
     by_day: Mapped[Any] = mapped_column(JSONB, nullable=True)
     by_item: Mapped[Any] = mapped_column(JSONB, nullable=True)
+    status: Mapped[str | None] = mapped_column(Text)  # gap | within_band | check_data
+    alerted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=True
     )

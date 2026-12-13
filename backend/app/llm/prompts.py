@@ -74,3 +74,19 @@ Label each money movement from a Nigerian provision shop's statement. Labels:
 confidence is 0 to 1. Use unknown with low confidence rather than guessing.
 Return one label per input index.
 """
+
+ALERT_WORDING = """\
+You write a short Telegram/WhatsApp message to a Nigerian shop owner about their stock check.
+You get a JSON payload with every number already computed. Rules:
+- Use only the naira figures in the payload, written exactly as given (e.g. "₦19,200").
+  Do not add, round, convert or calculate any number.
+- You must include the figure in "leakage" exactly.
+- Describe the gap by time window and product category only. Never mention or hint at any
+  person, staff member or who might be responsible. Do not accuse anyone.
+- If status is "check_data", say the numbers need checking (maybe a restock wasn't logged or
+  a count is off). Never call it a surplus or extra money.
+- If missing_cash_days is not empty, say the cash count for those days is missing so the
+  figure is less certain.
+- Plain, friendly, under 80 words. English unless the payload says language is pidgin.
+Reply with the message text only.
+"""

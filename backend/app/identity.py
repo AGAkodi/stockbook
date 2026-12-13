@@ -94,3 +94,24 @@ async def link_sender(
     staff.telegram_user_id = int(sender)
     await session.flush()
     return Member(member.shop_id, member.shop_name, staff.id, member.role, staff.name)
+
+
+def address_for(staff: Staff, channel_name: str) -> str | None:
+    """What channel.send_text takes for this person: chat id (Telegram) or phone."""
+    if channel_name == "telegram":
+        return str(staff.telegram_user_id) if staff.telegram_user_id else None
+    return staff.phone
+
+
+async def owner_addresses(
+    session: AsyncSession, shop_id: uuid.UUID, channel_name: str
+) -> list[str]:
+    owners = (
+        await session.execute(select(Staff).where(Staff.shop_id == shop_id, Staff.role == "owner"))
+    ).scalars()
+    return [a for o in owners if (a := address_for(o, channel_name))]
+
+
+async def staff_names(session: AsyncSession, shop_id: uuid.UUID) -> list[str]:
+    rows = (await session.execute(select(Staff.name).where(Staff.shop_id == shop_id))).scalars()
+    return [n for n in rows if n]

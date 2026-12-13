@@ -3,17 +3,22 @@
 import logging
 import uuid
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import reports
 from app.channels.base import Channel
 from app.config import get_settings
 from app.db import get_sessionmaker
-from app.fmt import local_today
+from app.fmt import local_today, local_tz
+from app.identity import address_for, owner_addresses
 from app.inbound import log_outbound
+from app.ledger import current_stock
+from app.llm.client import get_llm
 from app.models import CashCount, Shop, Staff
 
 logger = logging.getLogger("stockbook.scheduler")
@@ -27,12 +32,6 @@ CASH_REMINDER_TEXT = (
 class Recipient:
     shop_id: uuid.UUID
     address: str  # what channel.send_text takes: phone (WhatsApp) or chat id (Telegram)
-
-
-def address_for(staff: Staff, channel_name: str) -> str | None:
-    if channel_name == "telegram":
-        return str(staff.telegram_user_id) if staff.telegram_user_id else None
-    return staff.phone
 
 
 async def cash_reminder_recipients(session: AsyncSession, channel_name: str) -> list[Recipient]:
@@ -67,6 +66,51 @@ async def send_cash_reminders(channel: Channel) -> int:
     return len(recipients)
 
 
+def _sender(session: AsyncSession, channel: Channel, shop_id: uuid.UUID):
+    async def send(address: str, text: str) -> None:
+        await channel.send_alert(address, text)
+        await log_outbound(session, channel.name, address, text, shop_id)
+
+    return send
+
+
+async def send_evening_alerts(channel: Channel) -> int:
+    """Alerts for counts nobody confirmed with "ok" within 30 minutes."""
+    sent = 0
+    async with get_sessionmaker()() as session:
+        for shop_id in (await session.execute(select(Shop.id))).scalars().all():
+            try:
+                sent += await reports.send_due_alerts(
+                    session,
+                    get_llm(),
+                    shop_id,
+                    channel.name,
+                    _sender(session, channel, shop_id),
+                    older_than=timedelta(minutes=30),
+                )
+            except Exception:
+                logger.exception("Evening alerts failed for shop %s", shop_id)
+    return sent
+
+
+async def send_weekly_reports(channel: Channel) -> int:
+    sent = 0
+    async with get_sessionmaker()() as session:
+        for shop_id in (await session.execute(select(Shop.id))).scalars().all():
+            try:
+                stock = await current_stock(session, shop_id)
+                text = await reports.weekly_report(
+                    session, shop_id, datetime.now(local_tz()), stock
+                )
+                send = _sender(session, channel, shop_id)
+                for address in await owner_addresses(session, shop_id, channel.name):
+                    await send(address, text)
+                    sent += 1
+            except Exception:
+                logger.exception("Weekly report failed for shop %s", shop_id)
+    return sent
+
+
 def start_scheduler(channel: Channel) -> AsyncIOScheduler:
     tz = get_settings().timezone
     scheduler = AsyncIOScheduler(timezone=tz)
@@ -76,6 +120,22 @@ def start_scheduler(channel: Channel) -> AsyncIOScheduler:
         args=[channel],
         id="cash_reminder",
         misfire_grace_time=1800,
+        coalesce=True,
+    )
+    scheduler.add_job(
+        send_evening_alerts,
+        CronTrigger(hour=21, minute=30, timezone=tz),
+        args=[channel],
+        id="evening_alerts",
+        misfire_grace_time=1800,
+        coalesce=True,
+    )
+    scheduler.add_job(
+        send_weekly_reports,
+        CronTrigger(day_of_week="sun", hour=19, minute=0, timezone=tz),
+        args=[channel],
+        id="weekly_report",
+        misfire_grace_time=3600,
         coalesce=True,
     )
     scheduler.start()

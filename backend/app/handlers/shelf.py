@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.fmt import qty
 from app.item_match import ItemRef, match_item
+from app.ledger import reconcile_latest
 from app.llm.client import LLMClient
 from app.llm.prompts import PHOTO_READ
 from app.models import StockEvent
@@ -106,6 +107,7 @@ async def save_shelf_counts(
         event_ids[str(item.id)] = str(event.id)
         lines.append(f"{item.name}: {n}" + (" (not sure)" if conf < LOW_CONFIDENCE else ""))
     await set_pending(session, shop_id, staff_id, "shelf_review", {"event_ids": event_ids})
+    await reconcile_latest(session, shop_id)  # saved now; the owner is alerted once it's checked
     await session.commit()
 
     title = "Opening stock" if kind == "opening" else "Shelf count"
@@ -129,6 +131,7 @@ def parse_corrections(text: str) -> list[tuple[str, int]] | None:
 
 async def answer_shelf_review(
     session: AsyncSession,
+    shop_id: uuid.UUID,
     staff_id: uuid.UUID | None,
     payload: dict[str, Any],
     text: str,
@@ -156,6 +159,8 @@ async def answer_shelf_review(
             .values(quantity=Decimal(n), confidence=1.0, source="manual")
         )
         fixed.append(f"{item.name}: {qty(n)}")
+    if fixed:
+        await reconcile_latest(session, shop_id)
     await session.commit()
     reply = f"Updated {', '.join(fixed)}." if fixed else ""
     if unknown:

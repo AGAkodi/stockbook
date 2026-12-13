@@ -13,6 +13,7 @@ from pathlib import Path
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import reports
 from app.channels.base import IncomingMessage
 from app.fmt import local_today
 from app.handlers import cash, restocks, shelf, statements
@@ -112,6 +113,8 @@ class Ctx:
     source_ref: str  # storage path for media, else the message id
     say: Callable[[str], Awaitable[None]]
     llm: LLMClient
+    send_to: Callable[[str, str], Awaitable[None]]  # (address, text): e.g. alert the owner
+    channel_name: str
 
     @property
     def shop_id(self) -> uuid.UUID:
@@ -182,7 +185,15 @@ async def _answer_pending(ctx: Ctx, text: str) -> str | None:
         return await statements.answer_money_check(ctx.session, ctx.staff_id, payload, text)
     if pending.kind == "shelf_review":
         items = await restocks.load_items(ctx.session, ctx.shop_id)
-        return await shelf.answer_shelf_review(ctx.session, ctx.staff_id, payload, text, items)
+        reply = await shelf.answer_shelf_review(
+            ctx.session, ctx.shop_id, ctx.staff_id, payload, text, items
+        )
+        if reply is not None and await get_pending(ctx.session, ctx.staff_id) is None:
+            # Counts checked: tell the owner if the period shows a gap.
+            await reports.send_due_alerts(
+                ctx.session, ctx.llm, ctx.shop_id, ctx.channel_name, ctx.send_to
+            )
+        return reply
     return None
 
 

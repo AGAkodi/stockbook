@@ -122,7 +122,10 @@ async def process(
         async def say(text: str) -> None:
             await send_and_log(session, channel, msg.sender, text, shop_id)
 
-        ctx = Ctx(session, msg, member, source_ref, say, llm or get_llm())
+        async def send_to(address: str, text: str) -> None:
+            await send_and_log(session, channel, address, text, shop_id)
+
+        ctx = Ctx(session, msg, member, source_ref, say, llm or get_llm(), send_to, channel.name)
         reply = await route_message(ctx)
     await send_and_log(session, channel, msg.sender, reply, shop_id)
 
