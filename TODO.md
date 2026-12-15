@@ -451,8 +451,8 @@ DEMO_STAFF_PHONE=
 - [ ] Pitch deck: problem, research numbers, solution, live demo, why now, business model, ask
 
 **Deploy**
-- [ ] Backend to Render/Railway, set env vars, point WhatsApp webhook to production URL
-- [ ] Dashboard to Vercel
+- [x] Backend to Railway (2026-12-15): https://backend-production-7a9818a7.up.railway.app, Telegram polling there. Deployed with `railway up` because Railway can't see the private GitHub repo yet, so pushes don't auto-deploy
+- [x] Dashboard to Railway instead of Vercel (2026-12-15): https://dashboard-production-d3503d4b.up.railway.app
 - [ ] Smoke test the full flow on production from a real phone
 
 **Done when:** the full demo runs on deployed services from your phone, twice in a row, without touching code.
@@ -466,7 +466,7 @@ DEMO_STAFF_PHONE=
 - [x] Team page `/dashboard/team`: list (masked numbers, linked or not), add, remove (owner only; demo login is view only). Removing someone keeps their past cash counts
 - [x] Owner chat commands: `team`, `add Musa 0803 123 4567`, `remove Musa`; unknown senders are pointed to sign-up when `DASHBOARD_URL` is set
 - [x] Tests: `test_auth_unit.py`, `test_auth_db.py` (sign-up, codes, limits, sessions, team, chat commands, HTTP API)
-- [ ] Set `SESSION_SECRET` (same on both), `DASHBOARD_API_KEY` (same on both), `BACKEND_URL` (dashboard) and `DASHBOARD_URL` (backend) on Railway
+- [x] Set `SESSION_SECRET` (same on both), `DASHBOARD_API_KEY` (same on both), `BACKEND_URL` (dashboard) and `DASHBOARD_URL` (backend) on Railway
 
 ### Buffer (1 day)
 
