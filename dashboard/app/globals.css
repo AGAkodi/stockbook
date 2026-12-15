@@ -128,25 +128,46 @@
     @apply font-sans;
   }
 }
-/* StockBook tokens (unslop pass). Landing: warm paper ramp. Dashboard: graphite ramp.
-   One accent, palm green, taken from the market world. Gap red only means "money missing". */
+/* StockBook tokens. Sky blue world with one warm orange: blue is the brand and the
+   primary action, orange marks the money gap and anything that needs the owner's eye. */
 @theme inline {
-  --color-paper: #f7f4ee;
-  --color-paper-card: #fdfbf7;
-  --color-paper-raised: #efe9df;
-  --color-ink: #1f1b16;
-  --color-ink-2: #5e554a;
-  --color-ink-3: #7b7266;
-  --color-graphite-bg: #fafafa;
-  --color-graphite-raised: #f4f4f5;
-  --color-text-1: #171717;
-  --color-text-2: #525252;
-  --color-text-3: #737373;
-  --color-palm: #1f6b45;
-  --color-palm-soft: #e4efe8;
-  --color-gap: #c2332b;
-  --color-gap-soft: #f8e6e4;
+  --color-paper: #ffffff;
+  --color-paper-card: #f6f9fe;
+  --color-paper-raised: #e9f1fc;
+  --color-ink: #0f2547;
+  --color-ink-2: #42557a;
+  --color-ink-3: #66758f;
+  --color-graphite-bg: #f4f8fd;
+  --color-graphite-raised: #eaf1fb;
+  --color-text-1: #0f2547;
+  --color-text-2: #42557a;
+  --color-text-3: #66758f;
+  --color-sky: #cfe4fa;
+  --color-sky-2: #e8f2fd;
+  --color-palm: #1d4ed8;
+  --color-palm-soft: #e0eaff;
+  --color-blue: #2563eb;
+  --color-blue-deep: #1d4ed8;
+  --color-orange: #f97316;
+  --color-orange-deep: #c2410c;
+  --color-gap: #ea580c;
+  --color-gap-soft: #ffedd5;
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Brand gradients, kept to a few places: the primary button, the gap figure and chart bars. */
+.grad-blue { background-image: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%); }
+.grad-orange { background-image: linear-gradient(135deg, #fb923c 0%, #ea580c 100%); }
+.text-grad-orange {
+  background-image: linear-gradient(135deg, #fb923c 0%, #c2410c 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.glass {
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow: 0 12px 32px rgba(15, 37, 71, 0.1);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
 }
 
 /* Signature: the ledger double rule under a total, as in a shop's account book. */

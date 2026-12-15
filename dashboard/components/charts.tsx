@@ -5,7 +5,7 @@ import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis
 export type DayBar = { label: string; value: number; display: string; window: string; tone: "gap" | "ok" | "check" };
 
 // One series. The gap day carries the colour; everything else stays in the neutral ramp.
-const FILL = { gap: "#c2332b", check: "#b7791f", ok: "#d4d4d4" };
+const FILL = { gap: "url(#gapFill)", check: "#f59e0b", ok: "#c7dcf6" };
 
 function short(n: number): string {
   return Math.abs(n) >= 1000 ? `₦${Math.round(n / 1000)}k` : `₦${n}`;
@@ -33,16 +33,22 @@ export function GapByDay({ data }: { data: DayBar[] }) {
     <div className="h-[300px] w-full">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={rows} margin={{ top: 8, right: 0, left: -12, bottom: 0 }} barCategoryGap="28%">
-          <CartesianGrid vertical={false} stroke="rgba(0,0,0,0.06)" />
+          <defs>
+            <linearGradient id="gapFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#fb923c" />
+              <stop offset="100%" stopColor="#ea580c" />
+            </linearGradient>
+          </defs>
+          <CartesianGrid vertical={false} stroke="rgba(15,37,71,0.06)" />
           <XAxis
             dataKey="label" axisLine={false} tickLine={false} interval={0}
-            tick={{ fontSize: 12, fill: "#737373", fontFamily: "var(--font-geist-mono)" }}
+            tick={{ fontSize: 12, fill: "#66758f", fontFamily: "var(--font-geist-mono)" }}
           />
           <YAxis
             tickFormatter={short} axisLine={false} tickLine={false} width={56}
-            tick={{ fontSize: 12, fill: "#737373", fontFamily: "var(--font-geist-mono)" }}
+            tick={{ fontSize: 12, fill: "#66758f", fontFamily: "var(--font-geist-mono)" }}
           />
-          <Tooltip content={<Tip />} cursor={{ fill: "rgba(0,0,0,0.03)" }} />
+          <Tooltip content={<Tip />} cursor={{ fill: "rgba(37,99,235,0.05)" }} />
           <Bar dataKey="plot" radius={[6, 6, 2, 2]} isAnimationActive={false}>
             {rows.map((d) => <Cell key={d.label + d.window} fill={FILL[d.tone]} />)}
           </Bar>

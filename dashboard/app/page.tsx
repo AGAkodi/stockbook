@@ -1,16 +1,18 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, Mic, Camera, FileText } from "lucide-react";
+import { ArrowUpRight, Mic, Camera, FileText } from "lucide-react";
 
+import { Hero } from "@/components/landing-hero";
 import { alertText } from "@/lib/alert";
-import { getBiggestGap, getHeadline, getShop, getStock } from "@/lib/data";
+import {
+  getBiggestGap, getGapCategories, getHeadline, getShop, getStock, getTimeline,
+} from "@/lib/data";
 import { naira, qty } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
 // Free Unsplash photos (unsplash.com/license), served from Unsplash's CDN.
 const PHOTO = (id: string, w: number) => `https://images.unsplash.com/${id}?w=${w}&q=75&auto=format`;
-const HERO = "photo-1777065851469-71aef898a26f"; // open market under umbrellas
 const SHOPKEEPER = "photo-1761370571806-886404629697"; // man in a provisions shop
 const DRINKS = "photo-1682989356919-cf820b8560c7"; // shelf of bottled drinks
 const TRADER = "photo-1575303093127-18b3c4ef8c41"; // trader at a tomato stall
@@ -20,11 +22,12 @@ async function load() {
   try {
     const shop = await getShop();
     if (!shop) return null;
-    const [headline, gap, stock] = await Promise.all([
+    const [headline, gap, stock, categories, timeline] = await Promise.all([
       getHeadline(shop.id), getBiggestGap(shop.id), getStock(shop.id),
+      getGapCategories(shop.id), getTimeline(shop.id, 6),
     ]);
     const low = stock.filter((s) => s.days_left !== null && Number(s.days_left) <= 3).slice(0, 3);
-    return { shop, headline, gap, low };
+    return { shop, headline, gap, low, categories, timeline };
   } catch {
     return null;
   }
@@ -32,9 +35,13 @@ async function load() {
 
 export default async function Landing() {
   const data = await load();
+  const hero = data && {
+    shopName: data.shop.name, headline: data.headline, gap: data.gap, low: data.low,
+    categories: data.categories, timeline: data.timeline,
+  };
   return (
     <div className="bg-paper text-ink">
-      <Hero />
+      <Hero data={hero} />
       <Statement data={data} />
       <HowItWorks />
       <Week data={data} />
@@ -42,83 +49,6 @@ export default async function Landing() {
       <Principles />
       <Footer />
     </div>
-  );
-}
-
-function Nav() {
-  return (
-    <nav className="relative z-10 mx-auto grid h-16 w-full max-w-[1440px] grid-cols-[1fr_auto] items-center gap-6 px-6 text-white sm:px-8 lg:grid-cols-[1fr_auto_1fr]">
-      <Link href="/" className="flex items-center gap-2 text-[17px] font-medium">
-        <span aria-hidden className="grid size-6 place-items-center rounded-[6px] bg-white text-[13px] font-semibold text-ink">
-          ₦
-        </span>
-        StockBook
-      </Link>
-      <div className="hidden items-center gap-8 text-[14px] text-white/80 lg:flex">
-        <a href="#how" className="transition-colors hover:text-white">How it works</a>
-        <a href="#week" className="transition-colors hover:text-white">This week</a>
-        <a href="#ask" className="transition-colors hover:text-white">Ask StockBook</a>
-      </div>
-      <div className="flex items-center justify-end gap-5 text-[14px]">
-        <Link href="/login" className="hidden text-white/80 transition-colors hover:text-white sm:inline">
-          Sign in
-        </Link>
-        <Link
-          href="/dashboard"
-          className="rounded-[8px] bg-white px-4 py-2 font-medium text-ink transition-colors hover:bg-paper"
-        >
-          Open dashboard
-        </Link>
-      </div>
-    </nav>
-  );
-}
-
-function Hero() {
-  const facts = [
-    ["Staff send", "Shelf photo, cash count, voice note"],
-    ["Owner gets", "One alert when money is missing"],
-    ["Money from", "Moniepoint, OPay, Palmpay, banks"],
-    ["Runs on", "WhatsApp or Telegram"],
-  ];
-  return (
-    <header className="relative isolate flex min-h-[100dvh] flex-col overflow-hidden bg-ink">
-      <Image
-        src={PHOTO(HERO, 2400)} alt="An open market under sun umbrellas, traders and shoppers between the stalls"
-        fill priority sizes="100vw" className="-z-10 object-cover object-[50%_60%]"
-      />
-      {/* Neutral shade so white type reads; no color wash. */}
-      <div className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgba(15,13,10,0.62)_0%,rgba(15,13,10,0.42)_45%,rgba(15,13,10,0.3)_68%,rgba(15,13,10,0.72)_100%)]" />
-      <Nav />
-
-      <div className="rise-in mx-auto flex w-full max-w-[1440px] flex-1 flex-col items-center px-6 pt-20 text-center text-white sm:px-8 sm:pt-24">
-        <h1 className="text-[clamp(64px,15vw,212px)] font-medium leading-[0.9] tracking-[-0.045em]">
-          StockBook
-        </h1>
-        <p className="mt-6 max-w-[34rem] text-[17px] leading-[28px] text-white sm:text-[19px] sm:leading-[30px]">
-          Know what left your shop, and whether the money came with it. Your staff send photos and
-          voice notes on WhatsApp. You get the naira gap
-        </p>
-      </div>
-
-      {/* Docked bar, as in the reference: four facts and one action. */}
-      <div className="mx-auto w-full max-w-[1440px] px-0 sm:px-8">
-        <div className="grid grid-cols-2 border-t border-white/15 bg-[rgba(20,17,13,0.55)] text-white backdrop-blur-[2px] sm:rounded-t-[16px] md:grid-cols-[repeat(4,1fr)_220px]">
-          {facts.map(([k, v]) => (
-            <div key={k} className="border-b border-r border-white/12 px-5 py-4 md:border-b-0">
-              <p className="text-[12px] leading-4 text-white/60">{k}</p>
-              <p className="mt-1 text-[14px] leading-5 text-white/90">{v}</p>
-            </div>
-          ))}
-          <Link
-            href="/dashboard"
-            className="col-span-2 flex items-center justify-center gap-2 bg-paper-card px-5 py-5 text-[15px] font-medium text-ink transition-colors hover:bg-white md:col-span-1 md:rounded-tr-[16px]"
-          >
-            See the demo shop <ArrowRight className="size-4" strokeWidth={1.5} />
-          </Link>
-        </div>
-      </div>
-    </header>
   );
 }
 
@@ -147,7 +77,7 @@ function Statement({ data }: { data: Data }) {
           <p className="mb-3 text-center text-[13px] text-ink-3">The alert the owner gets, from this week at the demo shop</p>
           <div className="rounded-[16px] border border-ink/8 bg-paper-card p-2 shadow-[0_8px_24px_rgba(31,27,22,0.06)]">
             <div className="flex items-center gap-3 rounded-[10px] bg-paper-raised px-4 py-3">
-              <span className="grid size-8 place-items-center rounded-full bg-ink text-[13px] font-medium text-white">₦</span>
+              <span className="grad-blue grid size-8 place-items-center rounded-full text-[13px] font-medium text-white">₦</span>
               <div className="leading-tight">
                 <p className="text-[14px] font-medium">StockBook</p>
                 <p className="text-[12px] text-ink-3">to the shop owner</p>
@@ -156,7 +86,7 @@ function Statement({ data }: { data: Data }) {
             <p className="px-4 pb-4 pt-4 text-[15px] leading-[24px] text-ink">{alertText(data.gap)}</p>
             <div className="flex items-end justify-between border-t border-ink/8 px-4 pb-2 pt-3">
               <span className="text-[12px] text-ink-3">Gap this week</span>
-              <span className="ledger-total font-mono text-[22px] font-medium tabular-nums text-gap">
+              <span className="ledger-total font-mono text-[22px] font-medium tabular-nums text-orange-deep">
                 {naira(data.headline.gap)}
               </span>
             </div>
@@ -170,7 +100,7 @@ function Statement({ data }: { data: Data }) {
 function SectionTag({ n, children }: { n: string; children: React.ReactNode }) {
   return (
     <span className="inline-flex items-center gap-2 rounded-full border border-ink/10 bg-paper-card px-3 py-1 text-[12px] text-ink-2">
-      <span className="font-mono text-ink-3">{n}</span>
+      <span className="font-mono text-orange-deep">{n}</span>
       {children}
     </span>
   );
@@ -198,7 +128,7 @@ function HowItWorks() {
           </p>
           <Link
             href="/dashboard"
-            className="mt-8 inline-flex h-11 items-center gap-2 rounded-[10px] bg-ink px-5 text-[15px] font-medium text-white transition-colors hover:bg-ink/90"
+            className="mt-8 inline-flex h-11 items-center gap-2 grad-blue rounded-full px-6 text-[15px] font-medium text-white shadow-[0_6px_16px_rgba(29,78,216,0.25)] transition-opacity hover:opacity-90"
           >
             Open the dashboard
           </Link>
@@ -209,7 +139,7 @@ function HowItWorks() {
             <figure key={c.title} className={i === 1 ? "sm:mt-24" : i === 2 ? "sm:mt-8" : ""}>
               <div className={`relative overflow-hidden rounded-[16px] bg-paper-raised ${c.tall ? "aspect-[16/11] sm:aspect-[4/5]" : "aspect-[16/11] sm:aspect-[3/4]"}`}>
                 <Image src={PHOTO(c.id, 900)} alt="" fill sizes="(min-width: 1024px) 22vw, (min-width: 640px) 33vw, 100vw" className="object-cover" />
-                <span className="absolute bottom-3 left-3 inline-flex items-center gap-2 rounded-[8px] bg-[rgba(20,17,13,0.6)] px-3 py-1.5 text-[13px] text-white">
+                <span className="absolute bottom-3 left-3 inline-flex items-center gap-2 rounded-full bg-white/85 px-3 text-ink backdrop-blur-sm py-1.5 text-[13px]">
                   <c.icon className="size-4" strokeWidth={1.5} /> {c.title}
                 </span>
               </div>
@@ -261,7 +191,7 @@ function Week({ data }: { data: Data }) {
     },
   ];
   const tone: Record<string, string> = {
-    gap: "bg-gap text-white", warn: "bg-[#f4ead6] text-[#7a5414]", ok: "bg-palm-soft text-palm", neutral: "bg-white text-ink",
+    gap: "grad-orange text-white", warn: "bg-gap-soft text-orange-deep", ok: "bg-palm-soft text-palm", neutral: "bg-palm-soft text-blue-deep",
   };
   return (
     <section id="week" className="mx-auto max-w-[1440px] scroll-mt-8 px-6 pb-24 sm:px-8 sm:pb-32">
@@ -287,7 +217,7 @@ function Week({ data }: { data: Data }) {
           </div>
         ))}
         <div className="col-span-2 flex items-center bg-paper-card px-4 py-3 md:col-span-1">
-          <Link href="/dashboard" className="inline-flex h-10 w-full items-center justify-center rounded-[8px] bg-ink px-5 text-[14px] font-medium text-white transition-colors hover:bg-ink/90">
+          <Link href="/dashboard" className="inline-flex h-10 w-full items-center justify-center grad-blue rounded-full px-5 text-[14px] font-medium text-white transition-opacity hover:opacity-90">
             Open
           </Link>
         </div>
@@ -343,7 +273,7 @@ function Ask({ data }: { data: Data }) {
           </p>
         </div>
         <div className="mx-auto w-full max-w-[30rem] space-y-3">
-          <div className="ml-auto w-fit max-w-[80%] rounded-[14px] rounded-br-[4px] bg-ink px-4 py-3 text-[15px] text-white">
+          <div className="ml-auto w-fit max-w-[80%] grad-blue rounded-[14px] rounded-br-[4px] px-4 py-3 text-[15px] text-white">
             Wetin dey finish?
           </div>
           <div className="w-fit max-w-[92%] rounded-[14px] rounded-bl-[4px] border border-ink/8 bg-paper px-4 py-3 text-[15px] leading-6">
@@ -372,13 +302,13 @@ function Principles() {
           </div>
         ))}
       </div>
-      <div className="mt-24 flex flex-col items-start justify-between gap-8 rounded-[20px] bg-ink px-8 py-12 text-white sm:flex-row sm:items-center sm:px-12">
+      <div className="mt-24 flex flex-col items-start justify-between gap-8 rounded-[24px] bg-[linear-gradient(135deg,#1d4ed8_0%,#2563eb_55%,#3b82f6_100%)] px-8 py-12 text-white sm:flex-row sm:items-center sm:px-12">
         <p className="max-w-[34rem] text-[28px] leading-[1.15] tracking-[-0.02em] sm:text-[36px]">
           See a week at Mama Ngozi&apos;s shop, gap and all
         </p>
         <Link
           href="/dashboard"
-          className="inline-flex h-12 items-center gap-2 rounded-[10px] bg-white px-5 text-[15px] font-medium text-ink transition-colors hover:bg-paper"
+          className="inline-flex h-12 items-center gap-2 rounded-full bg-white px-6 text-[15px] font-medium text-ink transition-colors hover:bg-sky-2"
         >
           Open the dashboard <ArrowUpRight className="size-4" strokeWidth={1.5} />
         </Link>

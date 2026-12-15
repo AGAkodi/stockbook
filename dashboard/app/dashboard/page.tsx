@@ -49,7 +49,7 @@ export default async function Dashboard() {
   const gap = Number(h.gap);
 
   return (
-    <div className="min-h-dvh bg-graphite-bg text-text-1 lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
+    <div className="min-h-dvh bg-graphite-bg bg-[linear-gradient(180deg,#d3e6fb_0px,#e9f2fd_220px,#f4f8fd_420px)] bg-no-repeat text-text-1 lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
       <Sidebar shopName={shop.name} demo={shop.demo} />
 
       <main className="mx-auto w-full max-w-[1440px] px-5 pb-16 sm:px-8">
@@ -65,8 +65,8 @@ export default async function Dashboard() {
 
         {/* Figures */}
         <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-          <Stat label="Left with no matching money" sub={`give or take ${naira(h.band)}`}>
-            <span className={`ledger-total ${gap > 0 ? "text-gap" : "text-palm"}`}>{naira(h.gap)}</span>
+          <Stat label="Left with no matching money" sub={`give or take ${naira(h.band)}`} tone={gap > 0 ? "orange" : "blue"}>
+            <span className="ledger-total">{naira(h.gap)}</span>
           </Stat>
           <Stat label="Expected sales" sub="what left the shelf, at shop prices">{naira(h.expected)}</Stat>
           <Stat label="Money recorded" sub="card, transfer and cash">{naira(h.recorded)}</Stat>
@@ -93,7 +93,7 @@ export default async function Dashboard() {
               <GapByDay data={days} />
             </div>
             {h.checks > 0 && (
-              <p className="mt-3 text-[13px] text-[#8a5a12]">
+              <p className="mt-3 text-[13px] text-orange-deep">
                 {h.checks} check{h.checks === 1 ? "" : "s"} had numbers that need checking, shown in amber
               </p>
             )}
@@ -114,7 +114,7 @@ export default async function Dashboard() {
                   </div>
                   <div className="mt-2 h-1.5 rounded-full bg-graphite-raised">
                     <div
-                      className="h-full rounded-full bg-text-1/70"
+                      className="grad-blue h-full rounded-full"
                       style={{ width: `${catTotal ? (Number(c.value) / catTotal) * 100 : 0}%` }}
                     />
                   </div>
@@ -218,11 +218,11 @@ function Sidebar({ shopName, demo }: { shopName: string; demo: boolean }) {
               key={n.label} href={n.href}
               className={`flex h-9 items-center gap-2.5 rounded-[8px] px-2 text-[14px] transition-colors ${
                 n.active
-                  ? "bg-graphite-raised font-medium text-text-1 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.04)]"
+                  ? "bg-palm-soft font-medium text-blue-deep"
                   : "text-text-2 hover:bg-graphite-raised hover:text-text-1"
               }`}
             >
-              <n.icon className="size-4 text-text-3" strokeWidth={1.5} />
+              <n.icon className={`size-4 ${n.active ? "text-blue" : "text-text-3"}`} strokeWidth={1.5} />
               {n.label}
             </a>
           ))}
@@ -246,29 +246,32 @@ function Sidebar({ shopName, demo }: { shopName: string; demo: boolean }) {
 function Wordmark() {
   return (
     <Link href="/" className="flex items-center gap-2 text-[16px] font-medium">
-      <span aria-hidden className="grid size-6 place-items-center rounded-[6px] bg-text-1 text-[13px] font-semibold text-white">₦</span>
-      StockBook
+      <span aria-hidden className="grad-blue grid size-7 place-items-center rounded-[8px] text-[14px] font-semibold text-white">₦</span>
+      stockbook
     </Link>
   );
 }
 
 function Panel({ children, id, flush }: { children: React.ReactNode; id?: string; flush?: boolean }) {
   return (
-    <div id={id} className={`scroll-mt-6 rounded-[14px] border border-black/6 bg-white ${flush ? "" : "p-5"}`}>
+    <div id={id} className={`scroll-mt-6 rounded-[16px] border border-black/5 bg-white shadow-[0_1px_2px_rgba(15,37,71,0.04)] ${flush ? "" : "p-5"}`}>
       {children}
     </div>
   );
 }
 
-function Stat({ label, sub, children }: { label: string; sub: string; children: React.ReactNode }) {
+function Stat({
+  label, sub, children, tone,
+}: { label: string; sub: string; children: React.ReactNode; tone?: "orange" | "blue" }) {
+  const filled = tone === "orange" ? "grad-orange text-white shadow-[0_10px_24px_rgba(234,88,12,0.22)]" : tone === "blue" ? "grad-blue text-white" : "border border-black/6 bg-white";
   return (
-    <div className="flex min-h-[132px] flex-col justify-between rounded-[14px] border border-black/6 bg-white p-5">
-      <p className="text-[13px] text-text-2">{label}</p>
+    <div className={`flex min-h-[132px] flex-col justify-between rounded-[14px] p-5 ${filled}`}>
+      <p className={`text-[13px] ${tone ? "text-white/85" : "text-text-2"}`}>{label}</p>
       <div>
         <p className="font-mono text-[22px] font-medium leading-none tabular-nums sm:text-[30px]">
           {children}
         </p>
-        <p className="mt-3 text-[12px] leading-4 text-text-3">{sub}</p>
+        <p className={`mt-3 text-[12px] leading-4 ${tone ? "text-white/80" : "text-text-3"}`}>{sub}</p>
       </div>
     </div>
   );
@@ -285,14 +288,14 @@ function LedgerRow({ t }: { t: TimelineEntry }) {
   const k = KIND[t.kind];
   return (
     <li className="flex gap-3 border-b border-black/5 py-3 last:border-0">
-      <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-[8px] bg-graphite-raised">
-        <k.icon className="size-4 text-text-3" strokeWidth={1.5} aria-label={k.label} />
+      <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-sky-2">
+        <k.icon className="size-4 text-blue" strokeWidth={1.5} aria-label={k.label} />
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-3">
           <p className="truncate text-[14px]">
             {t.title}
-            {t.pending && <span className="ml-1.5 text-[12px] text-[#8a5a12]">not confirmed</span>}
+            {t.pending && <span className="ml-1.5 text-[12px] text-orange-deep">not confirmed</span>}
           </p>
           <time className="shrink-0 font-mono text-[12px] tabular-nums text-text-3">
             {dayLabel(t.ts).split(" ").slice(0, 2).join(" ")}, {timeLabel(t.ts)}
