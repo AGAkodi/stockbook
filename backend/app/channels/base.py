@@ -38,3 +38,7 @@ class Channel(Protocol):
     async def send_onboarding(self, to: str, text: str) -> None:
         """Reply to an unknown sender. A channel may attach a way to identify themselves."""
         ...
+
+    async def chat_link(self) -> str:
+        """A link people can tap to open a chat with StockBook, or "" if unknown."""
+        ...

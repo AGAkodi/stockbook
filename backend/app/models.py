@@ -217,3 +217,24 @@ class PendingReply(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=True
     )
+
+
+class LoginCode(Base):
+    """A one-time dashboard sign-in code sent to an owner through the bot (hash only)."""
+
+    __tablename__ = "login_codes"
+    __table_args__ = (Index("login_codes_staff_created", "staff_id", "created_at"),)
+
+    id: Mapped[uuid.UUID] = _pk()
+    staff_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("staff.id", ondelete="CASCADE"), nullable=False
+    )
+    code_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    attempts: Mapped[int] = mapped_column(
+        Integer, server_default=text("0"), default=0, nullable=False
+    )
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -306,12 +306,20 @@ function Principles() {
         <p className="max-w-[34rem] text-[28px] leading-[1.15] tracking-[-0.02em] sm:text-[36px]">
           See a week at Mama Ngozi&apos;s shop, gap and all
         </p>
-        <Link
-          href="/dashboard"
-          className="inline-flex h-12 items-center gap-2 rounded-full bg-white px-6 text-[15px] font-medium text-ink transition-colors hover:bg-sky-2"
-        >
-          Open the dashboard <ArrowUpRight className="size-4" strokeWidth={1.5} />
-        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            href="/signup"
+            className="inline-flex h-12 items-center gap-2 rounded-full bg-white px-6 text-[15px] font-medium text-ink transition-colors hover:bg-sky-2"
+          >
+            Set up your shop <ArrowUpRight className="size-4" strokeWidth={1.5} />
+          </Link>
+          <Link
+            href="/login?demo=1"
+            className="inline-flex h-12 items-center rounded-full border border-white/40 px-6 text-[15px] font-medium text-white transition-colors hover:bg-white/10"
+          >
+            See the demo
+          </Link>
+        </div>
       </div>
     </section>
   );

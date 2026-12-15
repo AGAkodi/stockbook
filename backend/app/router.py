@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import reports
 from app.channels.base import IncomingMessage
 from app.fmt import local_today
-from app.handlers import cash, chat, restocks, shelf, statements
+from app.handlers import cash, chat, restocks, shelf, statements, team
 from app.identity import Member
 from app.llm.client import LLMClient, LLMError, get_llm
 from app.llm.prompts import RESTOCK_INTENT
@@ -97,6 +97,11 @@ HELP = (
     "Send me:\n- a voice note or text of what you bought, e.g. 20 carton Indomie\n"
     "- a photo of your shelf to count stock\n- a supplier receipt photo\n"
     "- today's cash, e.g. cash 45000"
+)
+OWNER_HELP = (
+    "\n\nAs the owner you can also send:\n- report, for this week's figures\n"
+    "- team, to see your staff\n- add Musa 0803 123 4567, to add a staff number\n"
+    "- remove Musa, to remove someone"
 )
 TRY_AGAIN = "Sorry, I couldn't process that just now. Please try again in a minute."
 
@@ -194,12 +199,28 @@ async def _answer_pending(ctx: Ctx, text: str) -> str | None:
 
 
 async def _text(ctx: Ctx, text: str) -> str:
+    if (cmd := team.parse_team_command(text)) is not None:
+        from datetime import datetime
+
+        from app.config import get_settings
+        from app.fmt import local_tz
+
+        bot = get_settings().telegram_bot_username.lstrip("@")
+        return await team.handle_team(
+            ctx.session,
+            ctx.shop_id,
+            ctx.member.shop_name,
+            ctx.member.role,
+            cmd,
+            datetime.now(local_tz()),
+            f"https://t.me/{bot}" if bot and ctx.channel_name == "telegram" else "",
+        )
     if (amount := cash.parse_cash(text)) is not None:
         return await cash.record_cash(
             ctx.session, ctx.shop_id, ctx.staff_id, local_today(), amount, ctx.source_ref
         )
     if text.lower().strip("/ ") in ("start", "help", "menu", "hi", "hello"):
-        return HELP
+        return HELP + (OWNER_HELP if ctx.member.role == "owner" else "")
     if text.lower().strip("/ .!") in ("report", "weekly report", "my report"):
         from datetime import datetime
 

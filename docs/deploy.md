@@ -30,6 +30,9 @@ Config is in `backend/railway.json`. Start command: `alembic upgrade head && uvi
    - `TELEGRAM_BOT_TOKEN`
    - `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`
    - `DEMO_SHOP_PHONE`, `DEMO_STAFF_PHONE` (only used by the seed script)
+   - `SESSION_SECRET` and `DASHBOARD_API_KEY`: 32+ random characters each, the **same values** as the
+     dashboard's. Without them sign-up and sign-in return "not set up"
+   - `DASHBOARD_URL`: the dashboard's public address, so the bot can point new people to sign-up
 5. Deploy. Logs should show `Telegram polling started` and three scheduler jobs.
    Settings → Networking → Generate Domain, then open `https://<domain>/health` → `{"status":"ok","env":"prod","channel":"telegram"}`.
 
@@ -43,10 +46,16 @@ web services sleep and the bot would stop answering. Fill in the `sync: false` v
 3. Environment variables (see `dashboard/.env.example`):
    - `DATABASE_URL`: Neon **pooled** URL. The dashboard only reads. For extra safety, create a
      read-only Neon role and use its URL here.
-   - `DASHBOARD_USER`, `DASHBOARD_PASSWORD`: the demo login you give judges.
-   - `SESSION_SECRET`: 32+ random characters. Changing it signs everyone out.
+   - `BACKEND_URL`: the backend's public address. Sign-up, sign-in codes and team changes go
+     through it; the dashboard itself never writes to the database.
+   - `SESSION_SECRET`, `DASHBOARD_API_KEY`: the same values as the backend's. Changing the secret
+     signs everyone out.
+   - `DASHBOARD_USER`, `DASHBOARD_PASSWORD` (optional): a view-only demo login for judges. Leave
+     the password empty to hide it.
    - `DASHBOARD_SHOP_NAME` (optional): defaults to the first shop.
 4. Deploy, open the URL, sign in, and check it shows the same ₦ headline as the bot's `report`.
+   Owners sign in with their phone and the code the bot sends them; they must have shared their
+   number with the bot once.
 
 ## 3. Smoke test (from a real phone, on production)
 

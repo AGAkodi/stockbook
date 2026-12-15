@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app import api
 from app.channels import whatsapp
 from app.config import get_settings
 from app.db import dispose_engine
@@ -34,9 +35,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         from app.scheduler import start_scheduler
 
         telegram = TelegramChannel(settings)
+        app.state.channel = telegram  # the dashboard API sends sign-in codes through it
         poller = asyncio.create_task(telegram.poll_forever(handle_incoming))
         scheduler = start_scheduler(telegram)
         logger.info("Telegram polling started; cash reminder at 20:00 %s", settings.timezone)
+    elif settings.channel == "whatsapp" and settings.wa_access_token:
+        app.state.channel = whatsapp.WhatsAppChannel(settings)
     yield
     if scheduler:
         scheduler.shutdown(wait=False)
@@ -49,6 +53,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="StockBook", version="0.1.0", lifespan=lifespan)
 app.include_router(whatsapp.router)
+app.include_router(api.router)
 
 
 @app.get("/health")

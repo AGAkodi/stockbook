@@ -28,7 +28,7 @@ statement upload + restock voice note + shelf photo + cash count -> leakage aler
 | Backend | Python 3.12, FastAPI, Uvicorn, Pydantic v2 |
 | Database | Neon Postgres, free plan, created via the Vercel Marketplace (was Supabase) |
 | File storage | Neon Object Storage bucket `stockbook-media`, S3 API via boto3 (was Supabase Storage, then Cloudflare R2; switched 2026-12-12, free 5 GB during beta) |
-| Dashboard auth | Hard-coded demo login (was Supabase Auth) |
+| Dashboard auth | Owner sign-up and passwordless sign-in with a 6-digit code sent by the bot (added 2026-12-15); view-only demo login kept for judges (was Supabase Auth) |
 | DB access | SQLAlchemy 2.0 (async) + Alembic migrations |
 | LLM | Groq, OpenAI-compatible API (was Anthropic; switched 2026-12-12 for cost). `openai/gpt-oss-120b` smart, `openai/gpt-oss-20b` fast, `qwen/qwen3.8-27b` vision |
 | Speech to text | Whisper on Groq (`whisper-large-v3-turbo`) |
@@ -282,6 +282,16 @@ create table pending_replies (            -- added 2026-12-12 (migration 0002): 
   payload jsonb not null default '{}',    -- event ids, items waiting for a price
   created_at timestamptz default now()
 );
+
+create table login_codes (                -- added 2026-12-15 (migration 0004): owner dashboard sign-in codes, sent by the bot
+  id uuid primary key default gen_random_uuid(),
+  staff_id uuid not null references staff(id) on delete cascade,
+  code_hash text not null,                -- HMAC of the 6-digit code, never the code itself
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,        -- 10 minutes after created_at
+  attempts int not null default 0,        -- wrong guesses; the code dies at 5
+  used_at timestamptz
+);
 ```
 
 ---
@@ -320,6 +330,12 @@ WA_ALERT_TEMPLATE=          # approved utility template for alerts outside 24h
 # Telegram (demo channel)
 TELEGRAM_BOT_TOKEN=
 CHANNEL=telegram            # telegram (demo) | whatsapp (parked)
+TELEGRAM_BOT_USERNAME=      # optional; looked up from Telegram when empty
+
+# Owner accounts (added 2026-12-15). Same two values in the dashboard.
+SESSION_SECRET=             # signs dashboard sessions
+DASHBOARD_API_KEY=          # only the dashboard may call /api
+DASHBOARD_URL=              # public dashboard address, shown to unknown chat senders
 
 # Demo
 DEMO_SHOP_PHONE=
@@ -440,6 +456,17 @@ DEMO_STAFF_PHONE=
 - [ ] Smoke test the full flow on production from a real phone
 
 **Done when:** the full demo runs on deployed services from your phone, twice in a row, without touching code.
+
+### Added 2026-12-15: owner accounts (asked for by the owner of this build)
+
+- [x] Self-service sign-up at `/signup`: shop name, owner name and phone, up to 10 staff numbers (`POST /api/signup`). A number can only belong to one person; an owner number nobody linked within 24 hours can be signed up again
+- [x] Passwordless owner sign-in: 6-digit code sent to the owner's linked chat, 10 minutes, single use, hashed at rest, dies after 5 wrong tries; a new code cancels older ones (`login_codes`, migration 0004). No passwords means nothing to reset: losing access is fixed by asking for a new code
+- [x] Limits: 3 codes per 15 minutes and 10 per day per phone (database), 10 code requests and 20 code checks per 15 minutes per IP, 5 sign-ups per hour per IP, 5 demo-password tries per 15 minutes per IP
+- [x] Every dashboard page is scoped to the signed-in shop (session token carries the shop id, shared format with the backend)
+- [x] Team page `/dashboard/team`: list (masked numbers, linked or not), add, remove (owner only; demo login is view only). Removing someone keeps their past cash counts
+- [x] Owner chat commands: `team`, `add Musa 0803 123 4567`, `remove Musa`; unknown senders are pointed to sign-up when `DASHBOARD_URL` is set
+- [x] Tests: `test_auth_unit.py`, `test_auth_db.py` (sign-up, codes, limits, sessions, team, chat commands, HTTP API)
+- [ ] Set `SESSION_SECRET` (same on both), `DASHBOARD_API_KEY` (same on both), `BACKEND_URL` (dashboard) and `DASHBOARD_URL` (backend) on Railway
 
 ### Buffer (1 day)
 

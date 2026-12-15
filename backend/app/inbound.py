@@ -27,6 +27,13 @@ ONBOARDING_TEXT = (
 )
 
 
+def onboarding_text() -> str:
+    url = get_settings().dashboard_url.rstrip("/")
+    if not url:
+        return ONBOARDING_TEXT
+    return f"{ONBOARDING_TEXT}\nOwn a shop? Sign up free at {url}/signup"
+
+
 async def log_inbound(
     session: AsyncSession, msg: IncomingMessage, shop_id: uuid.UUID | None
 ) -> uuid.UUID | None:
@@ -112,7 +119,7 @@ async def process(
     await session.commit()
 
     if member is None:
-        await send_and_log(session, channel, msg.sender, ONBOARDING_TEXT, None, onboarding=True)
+        await send_and_log(session, channel, msg.sender, onboarding_text(), None, onboarding=True)
         return
     if linked_now:
         who = f", {member.name}" if member.name else ""

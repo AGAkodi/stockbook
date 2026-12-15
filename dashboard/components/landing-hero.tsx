@@ -46,10 +46,10 @@ function Nav() {
       <div className="flex items-center justify-end gap-5 text-[14px]">
         <Link href="/login" className="hidden text-ink-2 transition-colors hover:text-ink sm:inline">Sign in</Link>
         <Link
-          href="/dashboard"
+          href="/signup"
           className="rounded-full bg-white px-5 py-2.5 font-medium text-ink shadow-[0_1px_2px_rgba(15,37,71,0.08)] transition-colors hover:bg-sky-2"
         >
-          Open dashboard
+          Set up your shop
         </Link>
       </div>
     </nav>
@@ -80,7 +80,7 @@ export function Hero({ data }: { data: HeroData }) {
               WhatsApp, and tells you when stock leaves the shop without the money.
             </p>
             <Link
-              href="/dashboard"
+              href="/login?demo=1"
               className="mt-6 inline-flex h-11 items-center gap-2 rounded-full border border-ink/15 bg-white/50 px-5 text-[15px] font-medium text-ink backdrop-blur-sm transition-colors hover:bg-white"
             >
               See the demo shop <ArrowRight className="size-4" strokeWidth={1.5} />

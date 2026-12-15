@@ -28,6 +28,33 @@ export async function getShop(): Promise<Shop | null> {
   return (rows[0] as Shop) ?? null;
 }
 
+/** The signed-in shop. Every dashboard query is limited to this id. */
+export async function getShopById(id: string): Promise<Shop | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const sql = db();
+  const rows = await sql`
+    select s.id, s.name,
+      exists (select 1 from stock_events e where e.shop_id = s.id and e.source_ref = 'demo-week')
+        as demo
+    from shops s where s.id = ${id}`;
+  return (rows[0] as Shop) ?? null;
+}
+
+export type TeamMember = { id: string; name: string | null; phone: string; role: string; linked: boolean };
+
+function maskPhone(p: string): string {
+  return p.length < 8 ? p : `+${p.slice(0, 3)} ${p.slice(3, 6)} *** ${p.slice(-4)}`;
+}
+
+export async function getTeam(shopId: string): Promise<TeamMember[]> {
+  const sql = db();
+  const rows = await sql`
+    select id, name, phone, coalesce(role, 'staff') as role, telegram_user_id is not null as linked
+    from staff where shop_id = ${shopId}
+    order by (role = 'owner') desc, name`;
+  return (rows as TeamMember[]).map((r) => ({ ...r, phone: maskPhone(r.phone) }));
+}
+
 export type Headline = {
   gap: string; band: string; checks: number; periods: number;
   expected: string; recorded: string; missing_cash_days: number;

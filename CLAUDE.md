@@ -28,7 +28,7 @@ This is a solo hackathon build. The goal is a working end-to-end demo, not a pro
 - Speech to text: Whisper on Groq (`WHISPER_MODEL`, default `whisper-large-v3-turbo`)
 - Parsing: pdfplumber, pandas, openpyxl, rapidfuzz for item matching
 - Channels: **Telegram Bot API runs the demo** (decided 2026-12-12: Meta business profile checks blocked WhatsApp). WhatsApp Cloud API adapter is built and tested but parked; switch with `CHANNEL=whatsapp`
-- Dashboard: Next.js 15 App Router, TypeScript, Tailwind, shadcn/ui, Recharts, read-only from Neon (hard-coded demo login)
+- Dashboard: Next.js 15 App Router, TypeScript, Tailwind, shadcn/ui, Recharts, read-only from Neon; owner sign-up and code sign-in go through the backend `/api` (plus a view-only demo login)
 - Tests: pytest, pytest-asyncio, httpx
 
 ## Repository layout

@@ -1,33 +1,25 @@
-import { cookies } from "next/headers";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
-  Banknote, Camera, ExternalLink, FileText, LayoutGrid, LogOut, Package, ScrollText, Truck,
+  Banknote, Camera, FileText, Truck,
 } from "lucide-react";
 
 import { GapByDay, type DayBar } from "@/components/charts";
-import { COOKIE } from "@/lib/auth";
+import { Sidebar } from "@/components/sidebar";
 import {
-  getGapCategories, getHeadline, getLeakageByPeriod, getShop, getStock, getTimeline,
+  getGapCategories, getHeadline, getLeakageByPeriod, getShopById, getStock, getTimeline,
   type TimelineEntry,
 } from "@/lib/data";
+import { requireSession } from "@/lib/session";
 import { dayLabel, naira, qty, timeLabel, windowLabel } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
 const LOW_DAYS = 3;
 
-async function signOut() {
-  "use server";
-  (await cookies()).delete(COOKIE);
-  redirect("/");
-}
-
 export default async function Dashboard() {
-  const shop = await getShop();
-  if (!shop) {
-    return <main className="p-8 text-[14px] text-text-2">No shop yet. Run the seed script first.</main>;
-  }
+  const session = await requireSession();
+  const shop = await getShopById(session.shop);
+  if (!shop) redirect("/login");
   const [h, periods, categories, stock, timeline] = await Promise.all([
     getHeadline(shop.id), getLeakageByPeriod(shop.id), getGapCategories(shop.id),
     getStock(shop.id), getTimeline(shop.id),
@@ -50,7 +42,7 @@ export default async function Dashboard() {
 
   return (
     <div className="min-h-dvh bg-graphite-bg bg-[linear-gradient(180deg,#d3e6fb_0px,#e9f2fd_220px,#f4f8fd_420px)] bg-no-repeat text-text-1 lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
-      <Sidebar shopName={shop.name} demo={shop.demo} />
+      <Sidebar shopName={shop.name} demo={session.role === "demo"} active="overview" />
 
       <main className="mx-auto w-full max-w-[1440px] px-5 pb-16 sm:px-8">
         <header className="flex flex-wrap items-end justify-between gap-4 pb-8 pt-8 lg:pt-10">
@@ -184,71 +176,6 @@ export default async function Dashboard() {
         </section>
       </main>
     </div>
-  );
-}
-
-function Sidebar({ shopName, demo }: { shopName: string; demo: boolean }) {
-  const nav = [
-    { href: "#", label: "Overview", icon: LayoutGrid, active: true },
-    { href: "#stock", label: "Stock", icon: Package },
-    { href: "#ledger", label: "Ledger", icon: ScrollText },
-  ];
-  return (
-    <>
-      {/* Small screens: one compact bar */}
-      <div className="flex h-14 items-center justify-between border-b border-black/6 bg-white px-5 lg:hidden">
-        <Wordmark />
-        <form action={signOut}>
-          <button className="text-[13px] text-text-2 transition-colors hover:text-text-1">Sign out</button>
-        </form>
-      </div>
-
-      <aside className="sticky top-0 hidden h-dvh flex-col border-r border-black/6 bg-white px-4 py-5 lg:flex">
-        <div className="px-2"><Wordmark /></div>
-
-        <div className="mt-8 rounded-[10px] border border-black/6 px-3 py-2.5">
-          <p className="truncate text-[13px] font-medium">{shopName}</p>
-          <p className="text-[12px] text-text-3">{demo ? "Demo shop" : "Owner view"}</p>
-        </div>
-
-        <p className="mb-2 mt-6 px-2 text-[12px] text-text-3">Shop</p>
-        <nav className="space-y-0.5">
-          {nav.map((n) => (
-            <a
-              key={n.label} href={n.href}
-              className={`flex h-9 items-center gap-2.5 rounded-[8px] px-2 text-[14px] transition-colors ${
-                n.active
-                  ? "bg-palm-soft font-medium text-blue-deep"
-                  : "text-text-2 hover:bg-graphite-raised hover:text-text-1"
-              }`}
-            >
-              <n.icon className={`size-4 ${n.active ? "text-blue" : "text-text-3"}`} strokeWidth={1.5} />
-              {n.label}
-            </a>
-          ))}
-        </nav>
-
-        <div className="mt-auto space-y-0.5">
-          <Link href="/" className="flex h-9 items-center gap-2.5 rounded-[8px] px-2 text-[14px] text-text-2 transition-colors hover:bg-graphite-raised hover:text-text-1">
-            <ExternalLink className="size-4 text-text-3" strokeWidth={1.5} /> About StockBook
-          </Link>
-          <form action={signOut}>
-            <button className="flex h-9 w-full items-center gap-2.5 rounded-[8px] px-2 text-[14px] text-text-2 transition-colors hover:bg-graphite-raised hover:text-text-1">
-              <LogOut className="size-4 text-text-3" strokeWidth={1.5} /> Sign out
-            </button>
-          </form>
-        </div>
-      </aside>
-    </>
-  );
-}
-
-function Wordmark() {
-  return (
-    <Link href="/" className="flex items-center gap-2 text-[16px] font-medium">
-      <span aria-hidden className="grad-blue grid size-7 place-items-center rounded-[8px] text-[14px] font-semibold text-white">₦</span>
-      stockbook
-    </Link>
   );
 }
 

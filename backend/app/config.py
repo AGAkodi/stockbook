@@ -21,6 +21,10 @@ REQUIRED_BY_CHANNEL: dict[str, tuple[str, ...]] = {
 }
 
 
+def secret_value(value: SecretStr | None) -> str:
+    return value.get_secret_value() if value else ""
+
+
 def _secret(value: SecretStr | None) -> str:
     return value.get_secret_value() if value else ""
 
@@ -61,6 +65,13 @@ class Settings(BaseSettings):
     # Telegram
     telegram_bot_token: SecretStr | None = None
     channel: Literal["whatsapp", "telegram"] = "telegram"  # demo runs on Telegram
+
+    # Owner accounts (sign-up, sign-in codes, dashboard API). Both secrets are shared with the
+    # dashboard: SESSION_SECRET signs sessions, DASHBOARD_API_KEY lets only it call /api.
+    session_secret: SecretStr | None = None
+    dashboard_api_key: SecretStr | None = None
+    telegram_bot_username: str = ""  # filled from Telegram's getMe when empty
+    dashboard_url: str = ""  # public dashboard address, shown to new people so they can sign up
 
     # Demo
     demo_shop_phone: str = ""

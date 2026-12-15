@@ -1,11 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { COOKIE, validSession } from "@/lib/auth";
+import { COOKIE, readSession } from "@/lib/auth";
 
 export async function middleware(req: NextRequest) {
-  if (await validSession(req.cookies.get(COOKIE)?.value)) return NextResponse.next();
+  if (await readSession(req.cookies.get(COOKIE)?.value)) return NextResponse.next();
   return NextResponse.redirect(new URL("/login", req.url));
 }
 
-// The landing page is public; the owner dashboard needs the demo login.
+// The landing, sign-in and sign-up pages are public; the owner dashboard needs a session.
 export const config = { matcher: ["/dashboard/:path*"] };

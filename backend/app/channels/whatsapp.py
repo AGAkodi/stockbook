@@ -174,6 +174,9 @@ class WhatsAppChannel:
     async def send_onboarding(self, to: str, text: str) -> None:
         await self.send_text(to, text)
 
+    async def chat_link(self) -> str:
+        return ""  # the business number's wa.me link isn't known to the adapter yet
+
     async def download_media(self, media_id: str) -> tuple[bytes, str | None]:
         meta = await self._client.get(self._url(media_id), headers=self._auth())
         meta.raise_for_status()

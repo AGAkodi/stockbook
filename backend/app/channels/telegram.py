@@ -80,6 +80,7 @@ class TelegramChannel:
         )
         self._token = token
         self._client = client or httpx.AsyncClient(timeout=60)
+        self._username = settings.telegram_bot_username.lstrip("@")
 
     def _url(self, method: str) -> str:
         return f"{API}/bot{self._token}/{method}"
@@ -105,6 +106,15 @@ class TelegramChannel:
         }
         text += "\n\nIf the owner already added your number, tap the button below to share it."
         await self._call("sendMessage", chat_id=int(to), text=text, reply_markup=keyboard)
+
+    async def chat_link(self) -> str:
+        """https://t.me/<bot> so new owners and staff can find the bot."""
+        if not self._username:
+            try:
+                self._username = (await self._call("getMe")).get("username", "")
+            except Exception:  # link is a nicety; sign-up still works without it
+                return ""
+        return f"https://t.me/{self._username}" if self._username else ""
 
     async def download_file(self, file_id: str) -> bytes:
         info = await self._call("getFile", file_id=file_id)
