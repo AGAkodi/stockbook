@@ -145,21 +145,21 @@ async def test_new_item_asks_price_then_pack_size_then_confirms(session) -> None
     await seed(session, OWNER, STAFF)
     llm = FakeLLM(
         TextIntent(intent="restock"),
-        lines(("Golden Morn", 2, "carton", 30000), ("fanta", 1, "crate", None)),
+        lines(("Pringles", 2, "carton", 30000), ("fanta", 1, "crate", None)),
     )
-    sent = await send(session, llm, kind="text", text="2 carton golden morn 30k, 1 crate fanta")
-    assert 'New item? "Golden Morn"' in sent[0] and "how many pieces" in sent[0]
+    sent = await send(session, llm, kind="text", text="2 carton pringles 30k, 1 crate fanta")
+    assert 'New item? "Pringles"' in sent[0] and "how many pieces" in sent[0]
 
     sent = await send(session, object(), kind="text", text="1800")
-    assert sent == ["How many pieces are in one carton of Golden Morn? e.g. 1800 x 12"]
+    assert sent == ["How many pieces are in one carton of Pringles? e.g. 1800 x 12"]
 
     sent = await send(session, object(), kind="text", text="1800 x 12")
-    assert sent[0].startswith("Added Golden Morn at ₦1,800 each.")
-    assert "2 carton Golden Morn (24 pcs) at ₦1,250 each" in sent[0]
+    assert sent[0].startswith("Added Pringles at ₦1,800 each.")
+    assert "2 carton Pringles (24 pcs) at ₦1,250 each" in sent[0]
     assert "1 crate Fanta Orange 35cl glass (24 pcs)" in sent[0]
 
     await send(session, object(), kind="text", text="yes")
-    item = (await session.execute(select(Item).where(Item.name == "Golden Morn"))).scalar_one()
+    item = (await session.execute(select(Item).where(Item.name == "Pringles"))).scalar_one()
     assert (item.selling_price, item.units_per_pack, item.unit) == (Decimal(1800), 12, "carton")
     assert len(await restocks(session, confirmed=True)) == 2
 
@@ -168,9 +168,9 @@ async def test_skip_new_item_keeps_known_lines(session) -> None:
     await seed(session, OWNER, STAFF)
     llm = FakeLLM(
         TextIntent(intent="restock"),
-        lines(("Bournvita", 3, "unit", None), ("peak", 1, "carton", None)),
+        lines(("Omo", 3, "unit", None), ("peak", 1, "carton", None)),
     )
-    await send(session, llm, kind="text", text="3 bournvita, 1 carton peak")
+    await send(session, llm, kind="text", text="3 omo, 1 carton peak")
     sent = await send(session, object(), kind="text", text="skip")
     assert "I logged: 1 carton Peak Evaporated Milk 160g (48 pcs)" in sent[0]
 
@@ -192,7 +192,7 @@ async def test_shelf_photo_opening_then_count_and_correction(session) -> None:
         shelf_counts=[
             ShelfCount(item_name="Coca-Cola 35cl glass", count=20, confidence=0.9),
             ShelfCount(item_name="Fanta Orange 35cl glass", count=7, confidence=0.5),
-            ShelfCount(item_name="Bournvita", count=3, confidence=0.9),
+            ShelfCount(item_name="Omo", count=3, confidence=0.9),
         ],
         receipt_lines=[],
         supplier=None,
@@ -201,10 +201,7 @@ async def test_shelf_photo_opening_then_count_and_correction(session) -> None:
     sent = await send(session, llm, **PHOTO)
     assert sent[0] == "Working on it..."
     assert sent[1].startswith("Opening stock from your photo:")
-    assert (
-        "Fanta Orange 35cl glass: 7 (not sure)" in sent[1]
-        and "Not on your list: Bournvita" in sent[1]
-    )
+    assert "Fanta Orange 35cl glass: 7 (not sure)" in sent[1] and "Not on your list: Omo" in sent[1]
     assert llm.calls == [("PhotoReading", "vision")]
 
     sent = await send(session, object(), kind="text", text="Fanta 9")

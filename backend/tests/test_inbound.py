@@ -124,7 +124,7 @@ async def test_unknown_sender_gets_onboarding(fakes) -> None:
     fakes["member"] = None
     session, channel = FakeSession(), FakeChannel()
     await inbound.process(session, _msg(text="hi"), channel, FakeStore())
-    assert channel.sent == [("onboarding", "2348000000001", inbound.ONBOARDING_TEXT)]
+    assert channel.sent == [("onboarding", "2348000000001", inbound.onboarding_text())]
     assert fakes["logged"] == [("m1", None)]
 
 

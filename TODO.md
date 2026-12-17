@@ -373,7 +373,7 @@ DEMO_STAFF_PHONE=
 - [x] Upload all inbound media to object storage, store `s3://bucket/key` as `source_ref`
 - [x] Shop lookup by sender phone (owner or staff). Unknown number -> onboarding reply
 - [x] `router.py` echo mode: reply with detected kind ("Got a PDF", "Got a voice note")
-- [ ] `seed.py`: one demo shop "Mama Ngozi Provisions, Minna", 12 items with prices and aliases, 1 owner + 1 staff (code done and tested; **prices are DRAFT until the owner confirms**)
+- [x] `seed.py`: one demo shop "Mama Ngozi Provisions, Minna", 100 items with owner-confirmed prices (2026-12-17) and aliases, 1 owner + 1 staff. Garri and beans are counted per paint rubber, palm oil per 75cl bottle, until the owner gives bag and gallon conversions
 
 **Done when:** sending any message type to the bot gets a correct echo and appears in `messages`.
 
