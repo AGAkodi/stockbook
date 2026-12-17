@@ -77,7 +77,7 @@ export function Hero({ data }: { data: HeroData }) {
           <div className="lg:pt-4">
             <p className="text-[16px] leading-[26px] text-ink-2">
               StockBook reads your staff&apos;s shelf photos, voice notes and POS statements on
-              WhatsApp, and tells you when stock leaves the shop without the money.
+              Telegram, and tells you when stock leaves the shop without the money.
             </p>
             <Link
               href="/login?demo=1"
