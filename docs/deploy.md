@@ -5,8 +5,8 @@ Three pieces:
 | Piece | Where | Why |
 |---|---|---|
 | Postgres + media | Neon (already live) | Nothing to deploy. Migrations run on backend start. |
-| Backend (bot, scheduler) | **Railway** (recommended) or Render (paid) | Must stay awake: it long-polls Telegram and runs the 20:00 / 21:30 / Sunday jobs in-process. |
-| Dashboard | Vercel | Read-only Next.js app over the same Neon database. |
+| Backend (bot, scheduler) | Railway | Must stay awake: it long-polls Telegram and runs the 20:00 / 21:30 / Sunday jobs in-process. |
+| Dashboard | Railway | Next.js app over the same Neon database; it writes only through the backend API. |
 
 **Only one copy of the backend may run at a time.** Two copies polling the same Telegram bot steal
 each other's messages, and both would send the scheduled alerts. Stop the local bot (`uvicorn` in your
@@ -36,13 +36,10 @@ Config is in `backend/railway.json`. Start command: `alembic upgrade head && uvi
 5. Deploy. Logs should show `Telegram polling started` and three scheduler jobs.
    Settings → Networking → Generate Domain, then open `https://<domain>/health` → `{"status":"ok","env":"prod","channel":"telegram"}`.
 
-Render instead: `render.yaml` at the repo root (Blueprint). It uses the `starter` plan, because free
-web services sleep and the bot would stop answering. Fill in the `sync: false` values in the dashboard.
+## 2. Dashboard on Railway
 
-## 2. Dashboard on Vercel
-
-1. Vercel → Add New → Project → import the same repo.
-2. **Root Directory** = `dashboard`. The framework is detected as Next.js; keep the default build.
+1. In the same Railway project, add a second service from the same repo.
+2. Settings → **Root Directory** = `dashboard`. Railpack detects Next.js and runs `npm run build` and `npm start`.
 3. Environment variables (see `dashboard/.env.example`):
    - `DATABASE_URL`: Neon **pooled** URL. The dashboard only reads. For extra safety, create a
      read-only Neon role and use its URL here.
@@ -66,6 +63,15 @@ web services sleep and the bot would stop answering. Fill in the `sync: false` v
 5. Owner phone: `report` → weekly summary.
 6. Dashboard: the timeline shows the new cash and restock rows.
 7. Then re-seed for the demo (`python -m app.seed --demo-week --yes`, run locally against Neon)
-   on demo day. See `demo/script.md`.
+   on demo day.
 
-If any step fails, fix it before the demo (TODO Phase 4: "Fix whatever broke in the smoke test").
+If any step fails, fix it before the demo.
+
+## Deploying without GitHub
+
+From the repo root, with the Railway CLI linked to the project:
+
+```bash
+railway up --service backend --detach
+railway up --service dashboard --detach
+```

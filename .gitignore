@@ -31,3 +31,23 @@ out/
 Thumbs.db
 .vscode/
 .idea/
+
+# Build output
+build/
+dist/
+*.tsbuildinfo
+
+# Planning notes and the brief: kept locally, not published
+BRIEF.md
+TODO.md
+CLAUDE.md
+docs/StockBook.pdf
+demo/*.md
+
+# Demo video project and renders
+demo/video/
+*.mp4
+
+# Local agent tooling
+.claude/
+.mcp.json
