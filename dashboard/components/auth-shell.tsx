@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Logo } from "@/components/logo";
 
 // The sky-gradient frame shared by the sign-in and sign-up pages.
 export function AuthShell({ children, wide }: { children: React.ReactNode; wide?: boolean }) {
@@ -6,8 +7,7 @@ export function AuthShell({ children, wide }: { children: React.ReactNode; wide?
     <main className="grid min-h-dvh place-items-center bg-[linear-gradient(180deg,#bcd9f7_0%,#e8f2fd_60%,#ffffff_100%)] p-6 text-ink">
       <div className={`glass w-full rounded-[24px] p-8 ${wide ? "max-w-[34rem]" : "max-w-[25rem]"}`}>
         <Link href="/" className="flex items-center gap-2 text-[17px] font-medium">
-          <span aria-hidden className="grad-blue grid size-7 place-items-center rounded-[8px] text-[14px] font-semibold text-white">₦</span>
-          stockbook
+          <Logo markClassName="size-8" />
         </Link>
         {children}
       </div>

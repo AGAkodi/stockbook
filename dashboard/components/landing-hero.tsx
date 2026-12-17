@@ -6,6 +6,7 @@ import {
 
 import type { CategoryBar, GapPeriod, Headline, StockRow, TimelineEntry } from "@/lib/data";
 import { dayLabel, naira, qty, timeLabel } from "@/lib/format";
+import { Logo } from "@/components/logo";
 
 // Free Unsplash photo (unsplash.com/license): pale blue sky with soft cumulus clouds.
 const SKY = "https://images.unsplash.com/photo-1599768793949-2da217e9f093?w=2400&q=75&auto=format";
@@ -30,8 +31,7 @@ function Nav() {
   return (
     <nav className="relative z-20 mx-auto grid h-20 w-full max-w-[1280px] grid-cols-[1fr_auto] items-center gap-6 px-6 sm:px-10 lg:grid-cols-[1fr_auto_1fr]">
       <Link href="/" className="flex items-center gap-2 text-[18px] font-medium text-ink">
-        <span aria-hidden className="grad-blue grid size-7 place-items-center rounded-[8px] text-[14px] font-semibold text-white">₦</span>
-        stockbook
+        <Logo markClassName="size-8" />
       </Link>
       <div className="hidden items-center gap-1 rounded-full border border-white/70 bg-white/45 p-1 text-[14px] text-ink-2 backdrop-blur-md lg:flex">
         {NAV.map(([label, href], i) => (

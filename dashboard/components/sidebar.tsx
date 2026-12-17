@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ExternalLink, LayoutGrid, LogOut, Package, ScrollText, Users } from "lucide-react";
 
 import { signOut } from "@/app/login/actions";
+import { Logo } from "@/components/logo";
 
 export function Sidebar({ shopName, demo, active }: { shopName: string; demo: boolean; active: "overview" | "team" }) {
   const nav = [
@@ -63,8 +64,7 @@ export function Sidebar({ shopName, demo, active }: { shopName: string; demo: bo
 export function Wordmark() {
   return (
     <Link href="/" className="flex items-center gap-2 text-[16px] font-medium">
-      <span aria-hidden className="grad-blue grid size-7 place-items-center rounded-[8px] text-[14px] font-semibold text-white">₦</span>
-      stockbook
+      <Logo markClassName="size-7" />
     </Link>
   );
 }

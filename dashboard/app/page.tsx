@@ -9,6 +9,7 @@ import {
 } from "@/lib/data";
 import { naira, qty } from "@/lib/format";
 import { chatLink } from "@/lib/backend";
+import { Logo, LogoMark } from "@/components/logo";
 
 export const dynamic = "force-dynamic";
 
@@ -78,7 +79,7 @@ function Statement({ data }: { data: Data }) {
           <p className="mb-3 text-center text-[13px] text-ink-3">The alert the owner gets, from this week at the demo shop</p>
           <div className="rounded-[16px] border border-ink/8 bg-paper-card p-2 shadow-[0_8px_24px_rgba(31,27,22,0.06)]">
             <div className="flex items-center gap-3 rounded-[10px] bg-paper-raised px-4 py-3">
-              <span className="grad-blue grid size-8 place-items-center rounded-full text-[13px] font-medium text-white">₦</span>
+              <span className="grid size-8 place-items-center rounded-full bg-white"><LogoMark className="size-6" /></span>
               <div className="leading-tight">
                 <p className="text-[14px] font-medium">StockBook</p>
                 <p className="text-[12px] text-ink-3">to the shop owner</p>
@@ -344,8 +345,7 @@ async function Footer() {
       <div className="relative z-10 mx-auto grid max-w-[1280px] gap-12 px-6 pt-20 sm:px-10 lg:grid-cols-[1fr_auto] lg:gap-24">
         <div className="max-w-[22rem]">
           <Link href="/" className="flex items-center gap-2 text-[20px] font-medium text-ink">
-            <span aria-hidden className="grad-blue grid size-8 place-items-center rounded-[9px] text-[15px] font-semibold text-white">₦</span>
-            stockbook
+            <Logo markClassName="size-9" />
           </Link>
           <p className="mt-5 text-[15px] leading-6 text-ink-2">
             Tells a shop owner, in plain words, when stock leaves the shop without the money.
