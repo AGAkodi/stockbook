@@ -8,6 +8,7 @@ import {
   getBiggestGap, getGapCategories, getHeadline, getShop, getStock, getTimeline,
 } from "@/lib/data";
 import { naira, qty } from "@/lib/format";
+import { chatLink } from "@/lib/backend";
 
 export const dynamic = "force-dynamic";
 
@@ -293,7 +294,7 @@ function Principles() {
     ["Nothing counts until confirmed", "A restock read from a voice note or receipt waits for a person to reply 1."],
   ];
   return (
-    <section className="mx-auto max-w-[1440px] px-6 py-24 sm:px-8 sm:py-32">
+    <section id="rules" className="mx-auto max-w-[1440px] scroll-mt-8 px-6 py-24 sm:px-8 sm:py-32">
       <div className="grid gap-10 md:grid-cols-3">
         {items.map(([t, b]) => (
           <div key={t} className="border-t border-ink/12 pt-6">
@@ -325,11 +326,72 @@ function Principles() {
   );
 }
 
-function Footer() {
+// Free Unsplash photo by Se Tsuchiya (unsplash.com/photos/SVVKbAy5CDc): green hill under a blue sky.
+const HILL = "photo-1628953535333-a64a918181c0";
+
+async function Footer() {
+  const chat = await chatLink().catch(() => "");
+  const columns: [string, [string, string][]][] = [
+    ["Product", [["How it works", "#how"], ["This week", "#week"], ["Ask StockBook", "#ask"], ["Our rules", "#rules"]]],
+    ["Get started", [
+      ["Set up your shop", "/signup"], ["Owner sign in", "/login"], ["See the demo shop", "/login?demo=1"],
+      ...(chat ? [["Chat on Telegram", chat] as [string, string]] : []),
+    ]],
+    ["Credits", [["Photos from Unsplash", "https://unsplash.com"], ["Hill photo by Se Tsuchiya", "https://unsplash.com/photos/SVVKbAy5CDc"]]],
+  ];
   return (
-    <footer className="mx-auto flex max-w-[1440px] flex-col justify-between gap-2 px-6 pb-10 text-[13px] text-ink-3 sm:flex-row sm:px-8">
-      <span>StockBook, a stock keeper for shops in Nigeria</span>
-      <span>Photos from Unsplash</span>
+    <footer className="relative isolate overflow-hidden bg-paper">
+      <div className="relative z-10 mx-auto grid max-w-[1280px] gap-12 px-6 pt-20 sm:px-10 lg:grid-cols-[1fr_auto] lg:gap-24">
+        <div className="max-w-[22rem]">
+          <Link href="/" className="flex items-center gap-2 text-[20px] font-medium text-ink">
+            <span aria-hidden className="grad-blue grid size-8 place-items-center rounded-[9px] text-[15px] font-semibold text-white">₦</span>
+            stockbook
+          </Link>
+          <p className="mt-5 text-[15px] leading-6 text-ink-2">
+            Tells a shop owner, in plain words, when stock leaves the shop without the money.
+          </p>
+        </div>
+        <div>
+          <div className="grid grid-cols-2 gap-x-12 gap-y-10 sm:grid-cols-3 lg:gap-x-20">
+            {columns.map(([title, links]) => (
+              <div key={title}>
+                <p className="text-[15px] font-medium text-ink">{title}</p>
+                <ul className="mt-5 space-y-4 text-[14px] text-ink-3">
+                  {links.map(([label, href]) => {
+                    const external = href.startsWith("http");
+                    return (
+                      <li key={label}>
+                        <a
+                          href={href}
+                          {...(external ? { target: "_blank", rel: "noreferrer" } : {})}
+                          className="transition-colors hover:text-ink"
+                        >
+                          {label}
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+          </div>
+          <p className="mt-14 text-[14px] text-ink-2">© {new Date().getFullYear()} StockBook</p>
+        </div>
+      </div>
+
+      {/* The hill scene: photo, then the wordmark in the sky, then the same photo masked to the
+          grass so the hill passes in front of the letters. */}
+      <div aria-hidden className="relative -mt-8 aspect-[3/2] w-full sm:aspect-[12/5]">
+        <Image src={PHOTO(HILL, 2400)} alt="" fill sizes="100vw" className="object-cover object-[center_40%]" />
+        <div className="absolute inset-x-0 top-0 h-[45%] bg-[linear-gradient(180deg,#ffffff_0%,rgba(255,255,255,0.6)_45%,rgba(255,255,255,0)_100%)]" />
+        <p className="absolute inset-x-0 top-[29%] text-center text-[18.5vw] font-semibold leading-[0.8] tracking-[-0.055em] text-white sm:top-[32%] sm:text-[19vw]">
+          stockbook
+        </p>
+        <Image
+          src={PHOTO(HILL, 2400)} alt="" fill sizes="100vw"
+          className="object-cover object-[center_40%] [mask-image:linear-gradient(180deg,transparent_50%,#000_54%)] sm:[mask-image:linear-gradient(180deg,transparent_58%,#000_62%)]"
+        />
+      </div>
     </footer>
   );
 }
