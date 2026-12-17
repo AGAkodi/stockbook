@@ -326,8 +326,8 @@ function Principles() {
   );
 }
 
-// Free Unsplash photo by Se Tsuchiya (unsplash.com/photos/SVVKbAy5CDc): green hill under a blue sky.
-const HILL = "photo-1628953535333-a64a918181c0";
+// The hero's sky photo (Unsplash): blue sky over a bank of cumulus clouds.
+const CLOUDS = "photo-1599768793949-2da217e9f093";
 
 async function Footer() {
   const chat = await chatLink().catch(() => "");
@@ -337,7 +337,7 @@ async function Footer() {
       ["Set up your shop", "/signup"], ["Owner sign in", "/login"], ["See the demo shop", "/login?demo=1"],
       ...(chat ? [["Chat on Telegram", chat] as [string, string]] : []),
     ]],
-    ["Credits", [["Photos from Unsplash", "https://unsplash.com"], ["Hill photo by Se Tsuchiya", "https://unsplash.com/photos/SVVKbAy5CDc"]]],
+    ["Credits", [["Photos from Unsplash", "https://unsplash.com"]]],
   ];
   return (
     <footer className="relative isolate overflow-hidden bg-paper">
@@ -379,17 +379,17 @@ async function Footer() {
         </div>
       </div>
 
-      {/* The hill scene: photo, then the wordmark in the sky, then the same photo masked to the
-          grass so the hill passes in front of the letters. */}
+      {/* The cloud scene: photo, then the wordmark in the sky, then the same photo masked to the
+          cloud bank so the clouds roll in front of the letters. */}
       <div aria-hidden className="relative -mt-8 aspect-[3/2] w-full sm:aspect-[12/5]">
-        <Image src={PHOTO(HILL, 2400)} alt="" fill sizes="100vw" className="object-cover object-[center_40%]" />
+        <Image src={PHOTO(CLOUDS, 2400)} alt="" fill sizes="100vw" className="object-cover object-[center_40%]" />
         <div className="absolute inset-x-0 top-0 h-[45%] bg-[linear-gradient(180deg,#ffffff_0%,rgba(255,255,255,0.6)_45%,rgba(255,255,255,0)_100%)]" />
-        <p className="absolute inset-x-0 top-[29%] text-center text-[18.5vw] font-semibold leading-[0.8] tracking-[-0.055em] text-white sm:top-[32%] sm:text-[19vw]">
+        <p className="absolute inset-x-0 top-[29%] text-center text-[18.5vw] font-semibold leading-[0.8] tracking-[-0.055em] text-white [text-shadow:0_2px_28px_rgba(15,37,71,0.22)] sm:top-[32%] sm:text-[19vw]">
           stockbook
         </p>
         <Image
-          src={PHOTO(HILL, 2400)} alt="" fill sizes="100vw"
-          className="object-cover object-[center_40%] [mask-image:linear-gradient(180deg,transparent_50%,#000_54%)] sm:[mask-image:linear-gradient(180deg,transparent_58%,#000_62%)]"
+          src={PHOTO(CLOUDS, 2400)} alt="" fill sizes="100vw"
+          className="object-cover object-[center_40%] [mask-image:linear-gradient(180deg,transparent_44%,#000_60%)] sm:[mask-image:linear-gradient(180deg,transparent_50%,#000_68%)]"
         />
       </div>
     </footer>
