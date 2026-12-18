@@ -19,7 +19,9 @@ export type Session = {
 const enc = new TextEncoder();
 
 async function key(): Promise<CryptoKey> {
-  const secret = process.env.SESSION_SECRET;
+  // Trimmed: a stray space or newline pasted into the host's settings would otherwise make every
+  // token the backend signs look forged, and owners would be sent back to sign-in.
+  const secret = process.env.SESSION_SECRET?.trim();
   if (!secret || secret.length < 16) throw new Error("SESSION_SECRET must be set (16+ chars)");
   return crypto.subtle.importKey(
     "raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"],

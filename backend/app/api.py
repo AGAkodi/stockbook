@@ -46,7 +46,7 @@ def now() -> datetime:
 
 
 def session_secret() -> str:
-    secret = secret_value(get_settings().session_secret)
+    secret = secret_value(get_settings().session_secret).strip()
     if len(secret) < 16:
         raise HTTPException(503, "Accounts are not set up on this server")
     return secret
