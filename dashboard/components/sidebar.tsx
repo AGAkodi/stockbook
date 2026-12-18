@@ -1,16 +1,11 @@
 import Link from "next/link";
-import { ExternalLink, LayoutGrid, LogOut, Package, ScrollText, Users } from "lucide-react";
+import { ExternalLink, LogOut } from "lucide-react";
 
 import { signOut } from "@/app/login/actions";
 import { Logo } from "@/components/logo";
+import { SidebarNav } from "@/components/sidebar-nav";
 
-export function Sidebar({ shopName, demo, active }: { shopName: string; demo: boolean; active: "overview" | "team" }) {
-  const nav = [
-    { href: "/dashboard", label: "Overview", icon: LayoutGrid, active: active === "overview" },
-    { href: "/dashboard#stock", label: "Stock", icon: Package },
-    { href: "/dashboard#ledger", label: "Ledger", icon: ScrollText },
-    { href: "/dashboard/team", label: "Team", icon: Users, active: active === "team" },
-  ];
+export function Sidebar({ shopName, demo }: { shopName: string; demo: boolean }) {
   return (
     <>
       {/* Small screens: one compact bar */}
@@ -20,6 +15,7 @@ export function Sidebar({ shopName, demo, active }: { shopName: string; demo: bo
           <button className="text-[13px] text-text-2 transition-colors hover:text-text-1">Sign out</button>
         </form>
       </div>
+      <SidebarNav compact />
 
       <aside className="sticky top-0 hidden h-dvh flex-col border-r border-black/6 bg-white px-4 py-5 lg:flex">
         <div className="px-2"><Wordmark /></div>
@@ -30,21 +26,7 @@ export function Sidebar({ shopName, demo, active }: { shopName: string; demo: bo
         </div>
 
         <p className="mb-2 mt-6 px-2 text-[12px] text-text-3">Shop</p>
-        <nav className="space-y-0.5">
-          {nav.map((n) => (
-            <Link
-              key={n.label} href={n.href}
-              className={`flex h-9 items-center gap-2.5 rounded-[8px] px-2 text-[14px] transition-colors ${
-                n.active
-                  ? "bg-palm-soft font-medium text-blue-deep"
-                  : "text-text-2 hover:bg-graphite-raised hover:text-text-1"
-              }`}
-            >
-              <n.icon className={`size-4 ${n.active ? "text-blue" : "text-text-3"}`} strokeWidth={1.5} />
-              {n.label}
-            </Link>
-          ))}
-        </nav>
+        <SidebarNav />
 
         <div className="mt-auto space-y-0.5">
           <Link href="/" className="flex h-9 items-center gap-2.5 rounded-[8px] px-2 text-[14px] text-text-2 transition-colors hover:bg-graphite-raised hover:text-text-1">

@@ -64,3 +64,9 @@ export async function signOut() {
   (await cookies()).delete(COOKIE);
   redirect("/");
 }
+
+/** For an owner whose number is attached to the demo shop: sign out, then set up a real shop. */
+export async function signOutToSignup() {
+  (await cookies()).delete(COOKIE);
+  redirect("/signup");
+}

@@ -1,9 +1,6 @@
-import { redirect } from "next/navigation";
-
-import { Sidebar } from "@/components/sidebar";
 import { chatLink } from "@/lib/backend";
-import { getShopById, getTeam } from "@/lib/data";
-import { requireSession } from "@/lib/session";
+import { getCurrent } from "@/lib/current";
+import { getTeam } from "@/lib/data";
 
 import { removeMember } from "./actions";
 import { AddMemberForm } from "./add-form";
@@ -11,17 +8,12 @@ import { AddMemberForm } from "./add-form";
 export const dynamic = "force-dynamic";
 
 export default async function TeamPage() {
-  const session = await requireSession();
-  const shop = await getShopById(session.shop);
-  if (!shop) redirect("/login");
+  const { shop, demoLogin: demo, blocked } = await getCurrent();
+  if (blocked) return null; // the layout explains why
   const [team, link] = await Promise.all([getTeam(shop.id), chatLink()]);
-  const demo = session.role === "demo";
 
   return (
-    <div className="min-h-dvh bg-graphite-bg bg-[linear-gradient(180deg,#d3e6fb_0px,#e9f2fd_220px,#f4f8fd_420px)] bg-no-repeat text-text-1 lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
-      <Sidebar shopName={shop.name} demo={demo} active="team" />
-
-      <main className="mx-auto w-full max-w-[960px] px-5 pb-16 sm:px-8">
+    <div className="max-w-[960px]">
         <header className="pb-8 pt-8 lg:pt-10">
           <p className="text-[13px] text-text-3">{shop.name}</p>
           <h1 className="mt-1 text-[28px] font-medium leading-[1.15] tracking-[-0.01em] sm:text-[32px]">Team</h1>
@@ -77,7 +69,6 @@ export default async function TeamPage() {
             ))}
           </ul>
         </section>
-      </main>
     </div>
   );
 }
